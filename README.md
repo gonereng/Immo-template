@@ -33,6 +33,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
+| **Newsletter** | Double opt-in sign-up with consent proof, campaigns per language with listing cards, interest and language filters, test send, batch sending, one-click unsubscribe. |
 | **Website API** | Listing search with filters, listing detail with slugs in every language (for `hreflang`), filter metadata with translated labels, agency and team info, contact and valuation forms, search profile sign-up. Spam protection with a honeypot field and rate limiting; CORS for your Astro domain. |
 
 ---
@@ -125,6 +126,9 @@ All endpoints return JSON. Pass `?locale=de|en`; without it, `Accept-Language` i
 | `GET /api/public/agency` | Company data, legal notice, consent text, team. |
 | `POST /api/public/enquiries` | Contact or enquiry form → creates or updates the contact and creates a lead (sends the auto-reply and notifies the agent). |
 | `POST /api/public/search-profiles` | Visitor saves a search and gets matching offers by e-mail. |
+| `POST /api/public/newsletter` | Newsletter sign-up (double opt-in): `{ email, firstName?, locale?, interests?: ["buy","rent","sell","news"], consent: true, website: "" }`. Always answers 202 with a "check your inbox" text in the visitor's language. |
+| `GET /api/public/newsletter/confirm?token=…` | Confirmation link from the e-mail (HTML page, or JSON with `Accept: application/json`) |
+| `GET/POST /api/public/newsletter/unsubscribe` | Unsubscribe page with a button; the POST also accepts JSON `{ token }` and mail clients' one-click requests (RFC 8058) |
 
 Enquiry body:
 
@@ -199,6 +203,8 @@ Extra staff endpoints:
 | `POST /api/listings/:id/social-post` | Create a social media draft now; body `{ "kind": "new\|priceDrop\|reserved\|sold\|openHouse", "locale": "de" }` |
 | `POST /api/social-posts/:id/publish` | Publish now (retries only failed channels) |
 | `POST /api/social-posts/:id/image` | Render the post image again |
+| `POST /api/newsletters/:id/test` | Test e-mail; body `{ "to"?: "…", "locale"?: "en" }` (default: to yourself) |
+| `POST /api/newsletters/:id/send` | Send to all matching confirmed subscribers (in batches of 100) |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
@@ -340,6 +346,16 @@ Channels: a **Facebook page** (photo post) and an **Instagram business account**
 
 ---
 
+## Newsletter (double opt-in)
+
+The website form posts to `POST /api/public/newsletter`. The visitor is stored as *pending* with the consent text, time and IP address, and gets an e-mail in their language with a confirmation link. Only after clicking it (time and IP are stored again) do they receive newsletters. The answer is the same for new and known addresses, so the form can't be used to find out who is subscribed. Sign-ups that are not confirmed within 30 days are deleted by the monthly GDPR job.
+
+Write a campaign under *Marketing → Newsletter*: subject, text and closing per language (empty English text falls back to German), and any listings, which appear as cards with photo, key facts and a link with UTM tags. You can limit it to interests (buy, rent, sell, news) and languages. **Send test** sends it to you; **Send to all** queues the e-mails in batches of 100. Each subscriber gets the version in their language, with a greeting by first name, an unsubscribe link in the footer and the `List-Unsubscribe` / `List-Unsubscribe-Post` headers, so Gmail and others show their own unsubscribe button.
+
+The GDPR export of a contact includes their newsletter subscription (matched by contact or e-mail address), and erasing a contact deletes it. For larger lists use an SMTP service that allows bulk mail (and set up SPF, DKIM and DMARC).
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
@@ -370,8 +386,9 @@ They run in Payload's job queue (stored in Postgres):
 | `sendEmail` | All e-mails (retried if SMTP is down) |
 | `socialDraft` | Listing becomes active, gets cheaper, reserved, sold or let |
 | `socialPublish` | Every 5 minutes: posts scheduled social posts that are due |
+| `newsletterBatch` | "Send to all": queues the next 100 newsletter e-mails, then the next batch |
 | `invoiceOverdue` | Daily 06:10: marks overdue invoices and creates a reminder task |
-| `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications) |
+| `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications and unconfirmed newsletter sign-ups) |
 
 On a **long-running server** (Docker or a VPS) the queue runs every minute automatically.
 On **serverless** hosting (Vercel), set `JOBS_AUTORUN=false` and `CRON_SECRET`, and have a cron call

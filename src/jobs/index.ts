@@ -3,6 +3,7 @@ import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { purgeApplications } from '../services/applications'
 import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
+import { purgePendingSubscribers, runNewsletterBatch } from '../services/newsletter'
 import { createSocialDraft, runScheduledSocialPosts, type SocialKind } from '../services/social'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
@@ -82,6 +83,17 @@ export const jobs: JobsConfig = {
       handler: async ({ req }) => ({ output: await runScheduledSocialPosts(req) }),
     },
     {
+      slug: 'newsletterBatch',
+      label: 'Newsletter: queue the next 100 e-mails',
+      retries: 2,
+      inputSchema: [{ name: 'newsletterId', type: 'number', required: true }],
+      outputSchema: [
+        { name: 'queued', type: 'number' },
+        { name: 'done', type: 'checkbox' },
+      ],
+      handler: async ({ input, req }) => ({ output: await runNewsletterBatch(req, input.newsletterId) }),
+    },
+    {
       slug: 'matchProfile',
       label: 'Match one search profile against active listings',
       retries: 2,
@@ -107,6 +119,9 @@ export const jobs: JobsConfig = {
         { name: 'exposeListingId', type: 'number' },
         { name: 'exposeLocale', type: 'text' },
         { name: 'invoiceId', type: 'number' },
+        { name: 'from', type: 'text' },
+        { name: 'headers', type: 'json' },
+        { name: 'newsletterId', type: 'number' },
       ],
       handler: async ({ input, req }) => {
         const mail = input as unknown as QueuedEmail
@@ -128,6 +143,8 @@ export const jobs: JobsConfig = {
             html: mail.html,
             text: mail.text,
             replyTo: mail.replyTo || undefined,
+            ...(mail.from ? { from: mail.from } : {}),
+            ...(mail.headers ? { headers: mail.headers } : {}),
             attachments: attachments.length ? attachments : undefined,
           })) as { messageId?: string } | undefined
           if (mail.messageRecordId) {
@@ -157,10 +174,12 @@ export const jobs: JobsConfig = {
       outputSchema: [
         { name: 'anonymised', type: 'number' },
         { name: 'applicationsDeleted', type: 'number' },
+        { name: 'pendingSubscribersDeleted', type: 'number' },
       ],
       handler: async ({ req }) => {
         const { deleted } = await purgeApplications(req)
-        return { output: { ...(await runRetention(req)), applicationsDeleted: deleted } }
+        const nl = await purgePendingSubscribers(req)
+        return { output: { ...(await runRetention(req)), applicationsDeleted: deleted, pendingSubscribersDeleted: nl.deleted } }
       },
     },
     {

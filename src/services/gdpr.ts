@@ -6,6 +6,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
   const base = { depth: 0, overrideAccess: true, req, limit: 1000, pagination: false } as const
   const contact = await payload.findByID({ collection: 'contacts', id: contactId, depth: 0, overrideAccess: true, req })
   const by = { contact: { equals: contactId } }
+  const nlWhere: Where = contact.email ? { or: [{ contact: { equals: contactId } }, { email: { equals: contact.email.toLowerCase() } }] } : by
   const [leads, viewings, activities, searchProfiles, tasks, documents, ownedListings, applications] = await Promise.all([
     payload.find({ collection: 'leads', where: by, ...base }),
     payload.find({ collection: 'viewings', where: by, ...base }),
@@ -16,6 +17,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     payload.find({ collection: 'listings', where: { owner: { equals: contactId } }, ...base }),
     payload.find({ collection: 'applications', where: by, ...base }),
   ])
+  const newsletter = await payload.find({ collection: 'newsletter-subscribers', where: nlWhere, ...base })
   return {
     exportedAt: new Date().toISOString(),
     contact,
@@ -25,6 +27,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     searchProfiles: searchProfiles.docs,
     tasks: tasks.docs,
     applications: applications.docs.map(({ token: _t, ...a }) => a),
+    newsletter: newsletter.docs.map(({ confirmToken: _c, unsubscribeToken: _u, ...n }) => n),
     documents: documents.docs.map((d) => ({ id: d.id, title: d.title, type: d.type, filename: d.filename })),
     ownedListings: ownedListings.docs.map((l) => ({ id: l.id, referenceNumber: l.referenceNumber, title: l.title })),
   }
@@ -43,6 +46,12 @@ export async function eraseContact(req: PayloadRequest, contactId: number | stri
     return { ok: false as const, reason: 'Contact owns listings – use force=true after checking retention obligations.' }
   }
   const by = { contact: { equals: contactId } }
+  const before = await payload.findByID({ collection: 'contacts', id: contactId, depth: 0, ...common })
+  await payload.delete({
+    collection: 'newsletter-subscribers',
+    where: before.email ? { or: [by, { email: { equals: before.email.toLowerCase() } }] } : by,
+    ...common,
+  })
 
   await payload.update({
     collection: 'contacts',

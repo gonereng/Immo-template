@@ -11,6 +11,7 @@ import { listingFixture } from '../fixtures'
 import { relId } from '../../src/lib/http'
 import { createSocialDraft, publishSocialPost, runScheduledSocialPosts } from '../../src/services/social'
 import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
+import { confirmSubscription, purgePendingSubscribers, runNewsletterBatch, sendTestNewsletter, startNewsletter, subscribe, unsubscribe } from '../../src/services/newsletter'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -19,7 +20,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'newsletters', 'newsletter-subscribers', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -647,5 +648,71 @@ describe('social media posts', () => {
     expect(s2.status).toBe('scheduled')
     expect(await runScheduledSocialPosts(req)).toEqual({ published: 1, failed: 0 })
     await payload.delete({ collection: 'media', where: { category: { equals: 'social' } } })
+  })
+})
+
+describe('newsletter (double opt-in)', () => {
+  it('confirms by token, sends per language with one-click unsubscribe, unsubscribes and purges stale sign-ups', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    const mails = async () => (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } }, sort: 'createdAt', limit: 100 })).docs.map((j: any) => j.input)
+
+    expect(await subscribe(req, { email: 'Anna@Test.dev', firstName: 'Anna', locale: 'de', interests: ['buy'] }, '1.2.3.4')).toEqual({ sent: true })
+    expect(await subscribe(req, { email: 'anna@test.dev' })).toEqual({ sent: false }) // no resend within 10 minutes
+    await subscribe(req, { email: 'bob@test.dev', firstName: 'Bob', locale: 'en', interests: ['rent'] })
+    await subscribe(req, { email: 'carl@test.dev', locale: 'de' }) // never confirms
+    const confirmMails = await mails()
+    expect(confirmMails.map((m) => m.to)).toEqual(['anna@test.dev', 'bob@test.dev', 'carl@test.dev'])
+    expect(confirmMails[1].subject).toBe('Please confirm your newsletter subscription')
+
+    const subs = (await payload.find({ collection: 'newsletter-subscribers', sort: 'email' })).docs
+    expect(subs.map((s) => s.status)).toEqual(['pending', 'pending', 'pending'])
+    expect(subs[0].subscribeIp).toBe('1.2.3.4')
+    expect(confirmMails[0].text).toContain(subs[0].confirmToken)
+    expect(await confirmSubscription(req, subs[0].confirmToken!, '5.6.7.8')).toBe('confirmed')
+    expect(await confirmSubscription(req, subs[0].confirmToken!)).toBe('invalid') // single use
+    expect(await confirmSubscription(req, subs[1].confirmToken!)).toBe('confirmed')
+    const anna = await payload.findByID({ collection: 'newsletter-subscribers', id: subs[0].id })
+    expect([anna.status, anna.confirmIp, Boolean(anna.unsubscribeToken)]).toEqual(['confirmed', '5.6.7.8', true])
+    expect(await subscribe(req, { email: 'anna@test.dev' })).toEqual({ sent: false }) // already confirmed: nothing sent
+
+    const listing = await payload.create({ collection: 'listings', locale: 'de', data: { ...baseListing(), title: 'Newsletter-Wohnung', status: 'active' } as any, context: { skipSync: true, skipMatching: true, skipSocial: true } })
+    await payload.update({ collection: 'listings', id: listing.id, locale: 'en', data: { title: 'Newsletter flat' }, context: { skipSync: true, skipSocial: true } })
+    const nl = await payload.create({ collection: 'newsletters', locale: 'de', data: { subject: 'Neue Angebote', body: 'Absatz eins.\n\nAbsatz zwei.', listings: [listing.id] } })
+    await payload.update({ collection: 'newsletters', id: nl.id, locale: 'en', data: { subject: 'New offers', body: 'Paragraph one.' } })
+
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    await sendTestNewsletter(req, nl.id, 'me@test.dev', 'en')
+    expect((await mails())[0].subject).toBe('[TEST] New offers')
+
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    expect(await startNewsletter(req, nl.id)).toEqual({ recipients: 2 })
+    await expect(startNewsletter(req, nl.id)).rejects.toThrow() // not twice
+    expect(await runNewsletterBatch(req, nl.id)).toEqual({ queued: 2, done: true })
+    const sent = await mails()
+    const de = sent.find((m) => m.to === 'anna@test.dev')
+    const en = sent.find((m) => m.to === 'bob@test.dev')
+    expect([de.subject, en.subject]).toEqual(['Neue Angebote', 'New offers'])
+    expect(de.text).toContain('Anna,')
+    expect(de.text).toContain('Newsletter-Wohnung')
+    expect(en.text).toContain('Newsletter flat')
+    expect(de.html).toContain('utm_source=newsletter')
+    expect(de.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    expect(de.headers['List-Unsubscribe']).toContain(anna.unsubscribeToken)
+    expect(de.newsletterId).toBe(nl.id)
+    const done = await payload.findByID({ collection: 'newsletters', id: nl.id })
+    expect([done.status, done.stats?.recipients, done.stats?.queued, Boolean(done.sentAt)]).toEqual(['sent', 2, 2, true])
+
+    // interest filter
+    const rentOnly = await payload.create({ collection: 'newsletters', data: { subject: 'Miete', interests: ['rent'] } })
+    expect(await startNewsletter(req, rentOnly.id)).toEqual({ recipients: 1 })
+
+    expect(await unsubscribe(req, anna.unsubscribeToken!)).toBe(true)
+    expect((await payload.findByID({ collection: 'newsletter-subscribers', id: anna.id })).status).toBe('unsubscribed')
+    expect(await unsubscribe(req, 'x'.repeat(30))).toBe(false)
+
+    await payload.update({ collection: 'newsletter-subscribers', id: subs[2].id, data: { subscribedAt: '2020-01-01T00:00:00.000Z' } })
+    expect(await purgePendingSubscribers(req)).toEqual({ deleted: 1 })
+    expect(await confirmSubscription(req, subs[2].confirmToken!)).toBe('invalid')
   })
 })

@@ -83,6 +83,8 @@ export interface Config {
     deals: Deal;
     invoices: Invoice;
     'social-posts': SocialPost;
+    newsletters: Newsletter;
+    'newsletter-subscribers': NewsletterSubscriber;
     'market-prices': MarketPrice;
     'email-templates': EmailTemplate;
     portals: Portal;
@@ -135,6 +137,8 @@ export interface Config {
     deals: DealsSelect<false> | DealsSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
     'social-posts': SocialPostsSelect<false> | SocialPostsSelect<true>;
+    newsletters: NewslettersSelect<false> | NewslettersSelect<true>;
+    'newsletter-subscribers': NewsletterSubscribersSelect<false> | NewsletterSubscribersSelect<true>;
     'market-prices': MarketPricesSelect<false> | MarketPricesSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
@@ -171,6 +175,7 @@ export interface Config {
       matchSearchProfiles: TaskMatchSearchProfiles;
       socialDraft: TaskSocialDraft;
       socialPublish: TaskSocialPublish;
+      newsletterBatch: TaskNewsletterBatch;
       matchProfile: TaskMatchProfile;
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
@@ -1246,6 +1251,62 @@ export interface SocialPost {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "newsletters".
+ */
+export interface Newsletter {
+  id: number;
+  subject: string;
+  /**
+   * Blank line = new paragraph. The greeting is added automatically.
+   */
+  body?: string | null;
+  listings?: (number | Listing)[] | null;
+  closing?: string | null;
+  /**
+   * Empty = everyone
+   */
+  interests?: ('buy' | 'rent' | 'sell' | 'news')[] | null;
+  /**
+   * Empty = all (text falls back to German)
+   */
+  languages?: ('de' | 'en')[] | null;
+  status: 'draft' | 'sending' | 'sent';
+  sentAt?: string | null;
+  stats?: {
+    recipients?: number | null;
+    queued?: number | null;
+    lastSubscriberId?: number | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "newsletter-subscribers".
+ */
+export interface NewsletterSubscriber {
+  id: number;
+  email: string;
+  firstName?: string | null;
+  locale?: ('de' | 'en') | null;
+  interests?: ('buy' | 'rent' | 'sell' | 'news')[] | null;
+  contact?: (number | null) | Contact;
+  source?: string | null;
+  consentText?: string | null;
+  subscribedAt?: string | null;
+  subscribeIp?: string | null;
+  confirmedAt?: string | null;
+  confirmIp?: string | null;
+  unsubscribedAt?: string | null;
+  status: 'pending' | 'confirmed' | 'unsubscribed' | 'bounced';
+  confirmToken?: string | null;
+  unsubscribeToken?: string | null;
+  lastSentAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Average prices per m² (sale: €/m², rent: €/m² net cold per month). The postal code may be complete (10115) or a prefix (101, 10).
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1356,6 +1417,7 @@ export interface PayloadJob {
           | 'matchSearchProfiles'
           | 'socialDraft'
           | 'socialPublish'
+          | 'newsletterBatch'
           | 'matchProfile'
           | 'sendEmail'
           | 'gdprRetention'
@@ -1403,6 +1465,7 @@ export interface PayloadJob {
         | 'matchSearchProfiles'
         | 'socialDraft'
         | 'socialPublish'
+        | 'newsletterBatch'
         | 'matchProfile'
         | 'sendEmail'
         | 'gdprRetention'
@@ -1498,6 +1561,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'social-posts';
         value: number | SocialPost;
+      } | null)
+    | ({
+        relationTo: 'newsletters';
+        value: number | Newsletter;
+      } | null)
+    | ({
+        relationTo: 'newsletter-subscribers';
+        value: number | NewsletterSubscriber;
       } | null)
     | ({
         relationTo: 'market-prices';
@@ -2161,6 +2232,53 @@ export interface SocialPostsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "newsletters_select".
+ */
+export interface NewslettersSelect<T extends boolean = true> {
+  subject?: T;
+  body?: T;
+  listings?: T;
+  closing?: T;
+  interests?: T;
+  languages?: T;
+  status?: T;
+  sentAt?: T;
+  stats?:
+    | T
+    | {
+        recipients?: T;
+        queued?: T;
+        lastSubscriberId?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "newsletter-subscribers_select".
+ */
+export interface NewsletterSubscribersSelect<T extends boolean = true> {
+  email?: T;
+  firstName?: T;
+  locale?: T;
+  interests?: T;
+  contact?: T;
+  source?: T;
+  consentText?: T;
+  subscribedAt?: T;
+  subscribeIp?: T;
+  confirmedAt?: T;
+  confirmIp?: T;
+  unsubscribedAt?: T;
+  status?: T;
+  confirmToken?: T;
+  unsubscribeToken?: T;
+  lastSentAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "market-prices_select".
  */
 export interface MarketPricesSelect<T extends boolean = true> {
@@ -2644,6 +2762,19 @@ export interface TaskSocialPublish {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskNewsletterBatch".
+ */
+export interface TaskNewsletterBatch {
+  input: {
+    newsletterId: number;
+  };
+  output: {
+    queued?: number | null;
+    done?: boolean | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskMatchProfile".
  */
 export interface TaskMatchProfile {
@@ -2678,6 +2809,17 @@ export interface TaskSendEmail {
     exposeListingId?: number | null;
     exposeLocale?: string | null;
     invoiceId?: number | null;
+    from?: string | null;
+    headers?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    newsletterId?: number | null;
   };
   output?: unknown;
 }
@@ -2690,6 +2832,7 @@ export interface TaskGdprRetention {
   output: {
     anonymised?: number | null;
     applicationsDeleted?: number | null;
+    pendingSubscribersDeleted?: number | null;
   };
 }
 /**
