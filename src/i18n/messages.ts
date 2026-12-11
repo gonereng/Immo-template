@@ -1,0 +1,157 @@
+import type { Locale } from './config'
+import { DEFAULT_LOCALE } from './config'
+
+/**
+ * Server-side message catalogue used by e-mails, the Exposé PDF and public API
+ * labels. Add a new top-level key per language when you add a content locale.
+ * Missing keys fall back to the default locale.
+ */
+const messages = {
+  de: {
+    'common.price': 'Preis',
+    'common.priceOnRequest': 'Preis auf Anfrage',
+    'common.purchasePrice': 'Kaufpreis',
+    'common.coldRent': 'Kaltmiete',
+    'common.totalRent': 'Warmmiete',
+    'common.additionalCosts': 'Nebenkosten',
+    'common.heatingCosts': 'Heizkosten',
+    'common.deposit': 'Kaution',
+    'common.commission': 'Käuferprovision',
+    'common.livingArea': 'Wohnfläche',
+    'common.usableArea': 'Nutzfläche',
+    'common.plotArea': 'Grundstücksfläche',
+    'common.rooms': 'Zimmer',
+    'common.bedrooms': 'Schlafzimmer',
+    'common.bathrooms': 'Badezimmer',
+    'common.floor': 'Etage',
+    'common.yearBuilt': 'Baujahr',
+    'common.availableFrom': 'Verfügbar ab',
+    'common.reference': 'Objekt-Nr.',
+    'common.location': 'Lage',
+    'common.description': 'Objektbeschreibung',
+    'common.features': 'Ausstattung',
+    'common.otherInfo': 'Sonstiges',
+    'common.contact': 'Ihr Ansprechpartner',
+    'common.energy': 'Energieausweis',
+    'common.energyType': 'Ausweisart',
+    'common.energyValue': 'Energiekennwert',
+    'common.energyClass': 'Energieeffizienzklasse',
+    'common.energySource': 'Wesentlicher Energieträger',
+    'common.energyValidUntil': 'Gültig bis',
+    'common.energy.demand': 'Bedarfsausweis',
+    'common.energy.consumption': 'Verbrauchsausweis',
+    'common.energy.notRequired': 'Nicht erforderlich',
+    'common.energy.pending': 'Liegt zur Besichtigung vor',
+    'common.forSale': 'Zum Kauf',
+    'common.forRent': 'Zur Miete',
+    'expose.title': 'Exposé',
+    'expose.disclaimer':
+      'Alle Angaben beruhen auf Informationen des Eigentümers. Für die Richtigkeit und Vollständigkeit wird keine Gewähr übernommen.',
+    'mail.greeting': 'Guten Tag {name},',
+    'mail.greetingAnon': 'Guten Tag,',
+    'mail.regards': 'Mit freundlichen Grüßen',
+    'mail.leadAck.subject': 'Ihre Anfrage{listing} – vielen Dank',
+    'mail.leadAck.body':
+      'vielen Dank für Ihre Anfrage{listing}. Wir haben Ihre Nachricht erhalten und melden uns schnellstmöglich bei Ihnen.',
+    'mail.newLead.subject': 'Neue Anfrage: {name}{listing}',
+    'mail.newLead.body': 'Es ist eine neue Anfrage eingegangen (Quelle: {source}).',
+    'mail.viewing.subject': 'Besichtigungstermin: {listing}',
+    'mail.viewing.body':
+      'hiermit bestätigen wir Ihren Besichtigungstermin für „{listing}“ am {date}. Den Termin finden Sie auch im Anhang als Kalendereintrag.',
+    'mail.viewing.cancelled.subject': 'Besichtigung abgesagt: {listing}',
+    'mail.viewing.cancelled.body': 'Ihr Besichtigungstermin für „{listing}“ am {date} wurde leider abgesagt.',
+    'mail.match.subject': 'Neues Angebot passend zu Ihrem Suchauftrag',
+    'mail.match.body':
+      'zu Ihrem Suchauftrag gibt es ein neues Angebot, das Sie interessieren könnte:',
+    'mail.match.unsubscribe': 'Sie erhalten diese E-Mail, weil Sie einen Suchauftrag bei uns angelegt haben. Antworten Sie einfach auf diese E-Mail, um ihn zu beenden.',
+    'mail.details': 'Details ansehen',
+  },
+  en: {
+    'common.price': 'Price',
+    'common.priceOnRequest': 'Price on request',
+    'common.purchasePrice': 'Purchase price',
+    'common.coldRent': 'Base rent',
+    'common.totalRent': 'Total rent',
+    'common.additionalCosts': 'Service charges',
+    'common.heatingCosts': 'Heating costs',
+    'common.deposit': 'Deposit',
+    'common.commission': "Buyer's commission",
+    'common.livingArea': 'Living area',
+    'common.usableArea': 'Usable area',
+    'common.plotArea': 'Plot area',
+    'common.rooms': 'Rooms',
+    'common.bedrooms': 'Bedrooms',
+    'common.bathrooms': 'Bathrooms',
+    'common.floor': 'Floor',
+    'common.yearBuilt': 'Year built',
+    'common.availableFrom': 'Available from',
+    'common.reference': 'Ref. no.',
+    'common.location': 'Location',
+    'common.description': 'Description',
+    'common.features': 'Features',
+    'common.otherInfo': 'Other information',
+    'common.contact': 'Your contact',
+    'common.energy': 'Energy certificate',
+    'common.energyType': 'Certificate type',
+    'common.energyValue': 'Energy value',
+    'common.energyClass': 'Energy efficiency class',
+    'common.energySource': 'Main energy source',
+    'common.energyValidUntil': 'Valid until',
+    'common.energy.demand': 'Energy demand certificate',
+    'common.energy.consumption': 'Energy consumption certificate',
+    'common.energy.notRequired': 'Not required',
+    'common.energy.pending': 'Available at viewing',
+    'common.forSale': 'For sale',
+    'common.forRent': 'For rent',
+    'expose.title': 'Property brochure',
+    'expose.disclaimer':
+      "All information is based on details provided by the owner. No liability is accepted for its accuracy or completeness.",
+    'mail.greeting': 'Dear {name},',
+    'mail.greetingAnon': 'Hello,',
+    'mail.regards': 'Kind regards',
+    'mail.leadAck.subject': 'Your enquiry{listing} – thank you',
+    'mail.leadAck.body':
+      'thank you for your enquiry{listing}. We have received your message and will get back to you as soon as possible.',
+    'mail.newLead.subject': 'New enquiry: {name}{listing}',
+    'mail.newLead.body': 'A new enquiry has arrived (source: {source}).',
+    'mail.viewing.subject': 'Viewing appointment: {listing}',
+    'mail.viewing.body':
+      'we are pleased to confirm your viewing of "{listing}" on {date}. A calendar entry is attached.',
+    'mail.viewing.cancelled.subject': 'Viewing cancelled: {listing}',
+    'mail.viewing.cancelled.body': 'Unfortunately your viewing of "{listing}" on {date} has been cancelled.',
+    'mail.match.subject': 'A new property matching your search',
+    'mail.match.body': 'a new property matching your saved search has just been listed:',
+    'mail.match.unsubscribe': 'You receive this e-mail because you saved a search with us. Simply reply to this e-mail to stop it.',
+    'mail.details': 'View details',
+  },
+} satisfies Record<Locale, Record<string, string>>
+
+export type MessageKey = keyof (typeof messages)['de']
+
+export function t(locale: Locale, key: MessageKey, vars: Record<string, string | number> = {}): string {
+  const dict = (messages as Record<string, Record<string, string>>)[locale] ?? messages[DEFAULT_LOCALE]
+  const template = dict[key] ?? messages[DEFAULT_LOCALE][key] ?? key
+  return template.replace(/\{(\w+)\}/g, (_, k: string) => (vars[k] !== undefined ? String(vars[k]) : ''))
+}
+
+export function formatMoney(value: number | null | undefined, locale: Locale, currency = 'EUR'): string {
+  if (value === null || value === undefined) return ''
+  return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  }).format(value)
+}
+
+export function formatNumber(value: number | null | undefined, locale: Locale, digits = 0): string {
+  if (value === null || value === undefined) return ''
+  return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: digits }).format(value)
+}
+
+export function formatDateTime(value: string | Date, locale: Locale, timeZone = process.env.TZ_DISPLAY || 'Europe/Berlin'): string {
+  return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
+    dateStyle: 'full',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(value))
+}

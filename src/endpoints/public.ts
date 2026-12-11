@@ -1,0 +1,379 @@
+import { addDataAndFileToRequest, type Endpoint, type PayloadRequest, type Where } from 'payload'
+import { z } from 'zod'
+import { CONTENT_LOCALES, localeCodes, resolveLocale } from '../i18n/config'
+import { clientIp, errorResponse, json, rateLimit, relId } from '../lib/http'
+import type { Contact, Lead, Listing, User } from '../payload-types'
+import { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES } from '../collections/listingOptions'
+import { publicAgent, publicListingCard, publicListingDetail } from './serializers'
+
+const localeOf = (req: PayloadRequest) =>
+  resolveLocale(req.searchParams.get('locale') || req.headers.get('accept-language') || undefined)
+
+const num = (v: string | null) => (v !== null && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined)
+
+/** GET /api/public/listings — search & filter for the website */
+const listListings: Endpoint = {
+  path: '/public/listings',
+  method: 'get',
+  handler: async (req) => {
+    const q = req.searchParams
+    const locale = localeOf(req)
+    const and: Where[] = [{ status: { in: q.get('includeReserved') === 'false' ? ['active'] : [...PUBLIC_STATUSES] } }]
+    const marketing = q.get('marketingType')
+    if (marketing) and.push({ marketingType: { equals: marketing } })
+    const types = q.get('propertyType')?.split(',').filter(Boolean)
+    if (types?.length) and.push({ propertyType: { in: types } })
+    const city = q.get('city')
+    if (city) and.push({ 'address.city': { like: city } })
+    const plz = q.get('postalCode')
+    if (plz) and.push({ 'address.postalCode': { like: `${plz}%` } })
+    const priceField = marketing === 'rent' ? 'prices.coldRent' : 'prices.purchasePrice'
+    const priceMin = num(q.get('priceMin'))
+    const priceMax = num(q.get('priceMax'))
+    if (priceMin !== undefined) and.push({ [priceField]: { greater_than_equal: priceMin } })
+    if (priceMax !== undefined) and.push({ [priceField]: { less_than_equal: priceMax } })
+    const roomsMin = num(q.get('roomsMin'))
+    if (roomsMin !== undefined) and.push({ 'areas.rooms': { greater_than_equal: roomsMin } })
+    const areaMin = num(q.get('livingAreaMin'))
+    if (areaMin !== undefined) and.push({ 'areas.livingArea': { greater_than_equal: areaMin } })
+    const features = q.get('features')?.split(',').filter(Boolean)
+    if (features?.length) for (const f of features) and.push({ features: { contains: f } })
+    if (q.get('featured') === 'true') and.push({ featured: { equals: true } })
+    const search = q.get('q')
+    if (search) and.push({ or: [{ title: { like: search } }, { 'address.city': { like: search } }, { referenceNumber: { equals: search } }] })
+
+    const sortMap: Record<string, string> = {
+      newest: '-publishedAt',
+      price: priceField,
+      '-price': `-${priceField}`,
+      area: 'areas.livingArea',
+      '-area': '-areas.livingArea',
+    }
+    const res = await req.payload.find({
+      collection: 'listings',
+      where: { and },
+      locale,
+      fallbackLocale: 'de',
+      depth: 1,
+      limit: Math.min(num(q.get('limit')) ?? 12, 100),
+      page: num(q.get('page')) ?? 1,
+      sort: sortMap[q.get('sort') ?? 'newest'] ?? '-publishedAt',
+      overrideAccess: false,
+      req,
+    })
+    return json(req, {
+      locale,
+      docs: (res.docs as Listing[]).map((l) => publicListingCard(l, locale)),
+      page: res.page,
+      totalPages: res.totalPages,
+      totalDocs: res.totalDocs,
+      limit: res.limit,
+    })
+  },
+}
+
+/** GET /api/public/listings/:slug — detail by slug (any locale) or reference number */
+const getListing: Endpoint = {
+  path: '/public/listings/:slug',
+  method: 'get',
+  handler: async (req) => {
+    const locale = localeOf(req)
+    const slug = String(req.routeParams?.slug ?? '')
+    // the slug may belong to another language (language switcher) — try every locale
+    let hitId: number | undefined
+    for (const code of [locale, ...localeCodes.filter((c) => c !== locale)]) {
+      const res = await req.payload.find({
+        collection: 'listings',
+        where: { or: [{ slug: { equals: slug } }, { referenceNumber: { equals: slug } }] },
+        locale: code,
+        depth: 0,
+        limit: 1,
+        select: { slug: true },
+        overrideAccess: false,
+        req,
+      })
+      if (res.docs[0]) {
+        hitId = res.docs[0].id as number
+        break
+      }
+    }
+    if (!hitId) return errorResponse(req, 404, 'Not found')
+    const all = (await req.payload.findByID({
+      collection: 'listings',
+      id: hitId,
+      locale: 'all',
+      depth: 0,
+      select: { slug: true },
+      overrideAccess: false,
+      req,
+    })) as unknown as { slug?: Record<string, string> | string }
+    const hit = { id: hitId, slug: all.slug }
+    const listing = (await req.payload.findByID({
+      collection: 'listings',
+      id: hit.id,
+      locale,
+      fallbackLocale: 'de',
+      depth: 1,
+      overrideAccess: false,
+      req,
+    })) as Listing
+    const agentId = relId(listing.agent)
+    const agent = agentId
+      ? ((await req.payload.findByID({ collection: 'users', id: agentId, depth: 1, locale, overrideAccess: true, req }).catch(() => null)) as User | null)
+      : null
+    return json(req, {
+      locale,
+      // slugs in every language → for hreflang tags and the language switcher
+      alternates: typeof hit.slug === 'object' ? hit.slug : {},
+      listing: publicListingDetail(listing, locale, agent),
+    })
+  },
+}
+
+/** GET /api/public/meta — locales, filter options with translated labels, cities with active listings */
+const meta: Endpoint = {
+  path: '/public/meta',
+  method: 'get',
+  handler: async (req) => {
+    const locale = localeOf(req)
+    const res = await req.payload.find({
+      collection: 'listings',
+      where: { status: { in: [...PUBLIC_STATUSES] } },
+      depth: 0,
+      limit: 1000,
+      pagination: false,
+      select: { address: { city: true } },
+      overrideAccess: false,
+      req,
+    })
+    const cities = new Map<string, number>()
+    for (const l of res.docs as Listing[]) if (l.address?.city) cities.set(l.address.city, (cities.get(l.address.city) ?? 0) + 1)
+    return json(req, {
+      locales: CONTENT_LOCALES,
+      propertyTypes: PROPERTY_TYPES.map((o) => ({ value: o.value, label: o.label[locale] })),
+      features: FEATURES.map((o) => ({ value: o.value, label: o.label[locale] })),
+      cities: [...cities.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)),
+    })
+  },
+}
+
+/** GET /api/public/agency — company info & team for the website */
+const agency: Endpoint = {
+  path: '/public/agency',
+  method: 'get',
+  handler: async (req) => {
+    const locale = localeOf(req)
+    const settings = await req.payload.findGlobal({ slug: 'agency-settings', locale, depth: 1, req })
+    const team = await req.payload.find({
+      collection: 'users',
+      where: { and: [{ active: { not_equals: false } }, { role: { in: ['admin', 'agent'] } }] },
+      locale,
+      depth: 1,
+      limit: 100,
+      overrideAccess: true,
+      req,
+    })
+    const { openimmoAnid: _a, openimmoProviderId: _b, technicalEmail: _c, dataRetentionMonths: _d, ...publicSettings } = settings as any
+    return json(req, { locale, agency: publicSettings, team: (team.docs as User[]).map(publicAgent) })
+  },
+}
+
+const contactSchema = z.object({
+  salutation: z.enum(['mr', 'ms', 'diverse', 'company']).optional(),
+  firstName: z.string().max(100).optional(),
+  lastName: z.string().max(100).optional(),
+  name: z.string().max(200).optional(),
+  email: z.string().email().max(200),
+  phone: z.string().max(50).optional(),
+  locale: z.string().optional(),
+  consent: z.literal(true, { message: 'Consent is required' }),
+  marketingOptIn: z.boolean().optional(),
+  /** honeypot — must stay empty */
+  website: z.string().max(0).optional(),
+})
+
+const enquirySchema = contactSchema.extend({
+  type: z.enum(['buy', 'rent', 'sell', 'letOut', 'valuation', 'other']).optional(),
+  listing: z.union([z.string(), z.number()]).optional(),
+  message: z.string().max(5000).optional(),
+  /** seller / valuation leads: free-form property details */
+  property: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  source: z.string().max(50).optional(),
+})
+
+async function readBody(req: PayloadRequest): Promise<unknown> {
+  await addDataAndFileToRequest(req)
+  return req.data ?? {}
+}
+
+/** Find a contact by e-mail or create it; update consent. */
+async function upsertContact(req: PayloadRequest, input: Omit<z.infer<typeof contactSchema>, 'marketingOptIn'> & { marketingOptIn?: boolean }, types: string[]) {
+  const { payload } = req
+  const locale = resolveLocale(input.locale)
+  let firstName = input.firstName
+  let lastName = input.lastName
+  if (!firstName && !lastName && input.name) {
+    const parts = input.name.trim().split(/\s+/)
+    lastName = parts.pop()
+    firstName = parts.join(' ') || undefined
+  }
+  const settings = await payload.findGlobal({ slug: 'agency-settings', locale, depth: 0, req })
+  const gdpr = {
+    consentGiven: true,
+    consentDate: new Date().toISOString(),
+    consentSource: 'website-form',
+    consentText: settings?.consentText ?? null,
+    ...(input.marketingOptIn ? { marketingOptIn: true } : {}),
+  }
+  const existing = await payload.find({
+    collection: 'contacts',
+    where: { email: { equals: input.email.toLowerCase() } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })
+  if (existing.docs[0]) {
+    const c = existing.docs[0] as Contact
+    return (await payload.update({
+      collection: 'contacts',
+      id: c.id,
+      data: {
+        firstName: c.firstName || firstName,
+        lastName: c.lastName || lastName,
+        phone: c.phone || input.phone,
+        types: [...new Set([...(c.types ?? []), ...types])] as Contact['types'],
+        gdpr: { ...c.gdpr, ...gdpr, erasedAt: null },
+      },
+      overrideAccess: true,
+      req,
+    })) as Contact
+  }
+  return (await payload.create({
+    collection: 'contacts',
+    data: {
+      salutation: input.salutation,
+      firstName,
+      lastName,
+      email: input.email,
+      phone: input.phone,
+      preferredLanguage: locale,
+      types: types as Contact['types'],
+      gdpr,
+    },
+    overrideAccess: true,
+    req,
+  })) as Contact
+}
+
+const INTENT_TO_TYPE: Record<string, string> = { buy: 'buyer', rent: 'tenant', sell: 'seller', letOut: 'landlord', valuation: 'owner', other: 'other' }
+
+/** POST /api/public/enquiries — contact form / listing enquiry / valuation request → contact + lead */
+const createEnquiry: Endpoint = {
+  path: '/public/enquiries',
+  method: 'post',
+  handler: async (req) => {
+    if (!rateLimit(`enq:${clientIp(req)}`, 5, 10 * 60_000)) return errorResponse(req, 429, 'Too many requests')
+    const parsed = enquirySchema.safeParse(await readBody(req))
+    if (!parsed.success) return errorResponse(req, 400, 'Invalid input', parsed.error.flatten())
+    const input = parsed.data
+    if (input.website) return json(req, { ok: true }, 202) // bot — pretend success
+
+    let listing: Listing | null = null
+    if (input.listing !== undefined) {
+      const res = await req.payload.find({
+        collection: 'listings',
+        where: {
+          and: [
+            { status: { in: [...PUBLIC_STATUSES] } },
+            {
+              or: [
+                ...(Number.isFinite(Number(input.listing)) ? [{ id: { equals: Number(input.listing) } }] : []),
+                { referenceNumber: { equals: String(input.listing) } },
+                { slug: { equals: String(input.listing) } },
+              ],
+            },
+          ],
+        },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+      listing = (res.docs[0] as Listing) ?? null
+    }
+    const intent = input.type ?? (listing ? (listing.marketingType === 'rent' ? 'rent' : 'buy') : 'other')
+    const contact = await upsertContact(req, input, [INTENT_TO_TYPE[intent]])
+    const details = input.property
+      ? '\n\n' + Object.entries(input.property).map(([k, v]) => `${k}: ${v}`).join('\n')
+      : ''
+    const lead = await req.payload.create({
+      collection: 'leads',
+      data: {
+        contact: contact.id,
+        listing: listing?.id,
+        type: intent,
+        source: (input.source as Lead['source']) || 'website',
+        status: 'new',
+        message: `${input.message ?? ''}${details}`.trim() || undefined,
+        priority: ['sell', 'valuation', 'letOut'].includes(intent) ? 'high' : 'normal',
+      },
+      overrideAccess: true,
+      context: { sendAcknowledgement: true },
+      req,
+    })
+    return json(req, { ok: true, id: lead.id }, 201)
+  },
+}
+
+const searchProfileSchema = contactSchema.extend({
+  marketingType: z.enum(['sale', 'rent']),
+  propertyTypes: z.array(z.string()).optional(),
+  cities: z.array(z.string().max(100)).max(20).optional(),
+  postalCodes: z.array(z.string().max(10)).max(50).optional(),
+  priceMin: z.number().nonnegative().optional(),
+  priceMax: z.number().nonnegative().optional(),
+  roomsMin: z.number().nonnegative().optional(),
+  livingAreaMin: z.number().nonnegative().optional(),
+  plotAreaMin: z.number().nonnegative().optional(),
+  requiredFeatures: z.array(z.string()).optional(),
+  marketingOptIn: z.literal(true, { message: 'Opt-in required to receive offers' }),
+})
+
+/** POST /api/public/search-profiles — visitor saves a search ("Suchauftrag") and gets matching offers by e-mail */
+const createSearchProfile: Endpoint = {
+  path: '/public/search-profiles',
+  method: 'post',
+  handler: async (req) => {
+    if (!rateLimit(`sp:${clientIp(req)}`, 5, 10 * 60_000)) return errorResponse(req, 429, 'Too many requests')
+    const parsed = searchProfileSchema.safeParse(await readBody(req))
+    if (!parsed.success) return errorResponse(req, 400, 'Invalid input', parsed.error.flatten())
+    const input = parsed.data
+    if (input.website) return json(req, { ok: true }, 202)
+    const contact = await upsertContact(req, input, [input.marketingType === 'rent' ? 'tenant' : 'buyer'])
+    const profile = await req.payload.create({
+      collection: 'search-profiles',
+      data: {
+        name: `${input.marketingType === 'rent' ? 'Miete' : 'Kauf'} ${input.cities?.join(', ') ?? ''} ${input.priceMax ? `≤ ${input.priceMax}` : ''}`.trim(),
+        contact: contact.id,
+        marketingType: input.marketingType,
+        propertyTypes: input.propertyTypes as any,
+        cities: input.cities,
+        postalCodes: input.postalCodes,
+        priceMin: input.priceMin,
+        priceMax: input.priceMax,
+        roomsMin: input.roomsMin,
+        livingAreaMin: input.livingAreaMin,
+        plotAreaMin: input.plotAreaMin,
+        requiredFeatures: input.requiredFeatures as any,
+        notifyContact: true,
+        assignedTo: relId(contact.assignedTo) as number,
+      },
+      overrideAccess: true,
+      req,
+    })
+    return json(req, { ok: true, id: profile.id }, 201)
+  },
+}
+
+export const publicEndpoints: Endpoint[] = [listListings, getListing, meta, agency, createEnquiry, createSearchProfile]

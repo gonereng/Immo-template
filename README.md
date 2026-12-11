@@ -1,0 +1,266 @@
+# Immo Backend
+
+A backend for a real estate agent or agency, built with **Payload CMS 3 on Next.js 16** and **PostgreSQL**.
+It is the admin panel and API for your properties, enquiries and portal publishing. Your website, for example built with **Astro**, reads from it over HTTP.
+
+```
+┌──────────────────────┐        REST / GraphQL        ┌───────────────────────────────┐
+│  Astro website       │  ─────────────────────────►  │  Immo Backend (this repo)     │
+│  (static or SSR)     │  /api/public/*  (JSON)       │  Next.js + Payload CMS        │
+└──────────────────────┘                              │  /admin  → admin panel        │
+                                                      │  jobs    → portal sync, mail  │
+   ImmoScout24 API  ◄──── OAuth 1.0a REST ───────────┤                               │
+   Immowelt, Kleinanzeigen … ◄── OpenImmo ZIP/FTP ───┤         PostgreSQL            │
+                                                      └───────────────────────────────┘
+```
+
+**Why Payload on Next.js?** You wanted Next.js where possible, with Astro as the frontend. Payload runs *inside* Next.js and provides the admin UI, login, roles, translatable fields, file uploads, a job queue, and REST and GraphQL APIs. There is no React frontend in this repo, so any frontend (Astro, a mobile app, n8n) can use the API.
+
+---
+
+## Features
+
+| Area | What you get |
+|---|---|
+| **Login & roles** | E-mail/password login, account lockout after 5 failed attempts, password reset, API keys for technical users. Roles: **Admin** (everything), **Agent** (only their own or unassigned leads, contacts, viewings and tasks), **Assistant** (back office: everything except settings and users). The first user automatically becomes admin. |
+| **Multiple languages** | Content is translatable per field (title, descriptions, SEO, slug, commission text, …), with **DE + EN** set up. The admin UI is in DE and EN; each user picks their own. E-mails go out in the contact's preferred language, the Exposé PDF is available in every language, and the public API takes `?locale=`. |
+| **Listings** | Sale or rent; apartment, house, land, commercial and more, with German subtypes. Prices (purchase, cold/warm rent, ancillary costs, deposit, owner association fee, commission), areas, features, condition and heating. **Energy certificate fields required by GEG § 87** (checked before a residential listing can go live). Photos, floor plans, private documents, virtual tour and video URLs, SEO fields with an automatic slug per language. Exact address hidden from the public unless released. Agency agreement details (type, term, seller commission, valuation) are visible to staff only. Version history. |
+| **Portal sync** | Choose portals per listing. Saving an active or reserved listing publishes it; sold, rented, archived or deselected listings are removed automatically. Two connectors: **OpenImmo 1.2.7** (ZIP with XML and images uploaded by FTP/FTPS, which most German portals accept: Immowelt, Kleinanzeigen, Immonet, regional portals) and **ImmoScout24 REST API** (OAuth 1.0a: create/update, picture upload, publish, depublish). Sync runs in the background with retries; status per listing and portal, error log and activity entries; a "Sync now" button. **Test mode** writes the files to `var/portal-exports/` instead of sending them. |
+| **Leads / CRM** | Contacts (buyer, tenant, owner, seller, landlord, investor…) with GDPR consent records. Leads with pipeline (*new → contacted → qualified → viewing → offer → won/lost*), source tracking (website, IS24, Immowelt, phone, referral…), budget and financing status, follow-up date. Auto-assignment to the listing's agent, e-mail to the agent, auto-reply to the prospect in their language. Full activity timeline. |
+| **Viewings** | Appointments with listing, prospect, agent and lead. Confirmation and cancellation e-mails with a calendar (.ics) attachment; the lead moves to "viewing" automatically. Feedback after the viewing. |
+| **Search profiles** | Saved searches ("Suchaufträge"): area, postal codes, budget, rooms, size, required features. New listings are **matched automatically**; the agent gets a task and the prospect gets an e-mail if they opted in to marketing. New profiles are matched against existing listings too. Visitors can create profiles from the website. |
+| **Tasks** | Follow-ups linked to leads, contacts and listings, with due date and priority; overdue tasks show on the dashboard. |
+| **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
+| **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
+| **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
+| **Website API** | Listing search with filters, listing detail with slugs in every language (for `hreflang`), filter metadata with translated labels, agency and team info, contact and valuation forms, search profile sign-up. Spam protection with a honeypot field and rate limiting; CORS for your Astro domain. |
+
+---
+
+## Quick start
+
+Requirements: Node 22+, pnpm, and PostgreSQL 16 (or Docker).
+
+```bash
+cp .env.example .env              # set PAYLOAD_SECRET
+docker compose up -d db           # PostgreSQL on :5432 (or use your own)
+pnpm install
+pnpm seed                         # demo data: users, portals (test mode), listings DE/EN, leads …
+pnpm dev                          # http://localhost:3000/admin
+```
+
+Demo logins created by the seed:
+
+| Role | E-mail | Password |
+|---|---|---|
+| Admin | admin@example.com | admin1234 |
+| Agent | makler@example.com | makler1234 |
+| Assistant | assistenz@example.com | assist1234 |
+
+To see e-mails in development, run `docker compose --profile mail up -d mailpit`, set `SMTP_HOST=localhost` and `SMTP_PORT=1025`, and open http://localhost:8025. Without `SMTP_HOST`, e-mails are printed to the console.
+
+### Scripts
+
+| Command | |
+|---|---|
+| `pnpm dev` | Dev server, admin at `/admin`. In development the DB schema is updated automatically. |
+| `pnpm seed` / `pnpm seed:fresh` | Demo data (`--fresh` wipes listings and CRM data first). |
+| `pnpm test` | Unit and integration tests (integration tests use the `immo_test` database or `TEST_DATABASE_URL`). |
+| `pnpm typecheck` | TypeScript check. |
+| `pnpm generate:types` | Regenerate `src/payload-types.ts` after changing collections. |
+| `pnpm migrate:create <name>` | Create a DB migration after schema changes. **Do this before deploying.** |
+| `pnpm migrate` | Apply migrations (production also does this automatically on start). |
+| `pnpm build` / `pnpm start` | Production build and server. |
+
+---
+
+## Languages
+
+Content languages are set in **`src/i18n/config.ts`**:
+
+```ts
+export const CONTENT_LOCALES = [
+  { code: 'de', label: 'Deutsch' },
+  { code: 'en', label: 'English' },
+  // { code: 'fr', label: 'Français' },   ← add a language here
+] as const
+```
+
+To add a language:
+1. Add it to `CONTENT_LOCALES`.
+2. Add a block for it to `src/i18n/messages.ts` (e-mail and Exposé texts; missing keys fall back to German).
+3. Add the translations for select options in `src/collections/listingOptions.ts` (the `opts([...])` helper).
+4. Optionally, add the admin UI language in `payload.config.ts` → `i18n.supportedLanguages`. Payload ships about 40 languages.
+5. Run `pnpm migrate:create add-language`.
+
+The language switcher at the top of the admin edit view changes which translation you are editing. Empty translations fall back to German.
+
+---
+
+## API for the Astro website
+
+All endpoints return JSON. Pass `?locale=de|en`; without it, `Accept-Language` is used. CORS and CSRF allow the origins in `FRONTEND_URL` / `FRONTEND_URLS`.
+
+### Public endpoints (no login needed)
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/public/listings` | Search. Query: `marketingType=sale\|rent`, `propertyType=apartment,house`, `city`, `postalCode` (prefix), `priceMin`, `priceMax`, `roomsMin`, `livingAreaMin`, `features=balcony,garden`, `featured=true`, `q` (free text or reference no.), `sort=newest\|price\|-price\|area\|-area`, `page`, `limit` (≤100), `includeReserved=false` |
+| `GET /api/public/listings/:slug` | Detail by slug (in **any** language) or reference number. Returns `alternates: { de: 'slug-de', en: 'slug-en' }` for `hreflang` and the language switcher, plus the agent's contact card. |
+| `GET /api/public/meta` | Languages, property types and features with translated labels, and cities that have active listings (for filter dropdowns). |
+| `GET /api/public/agency` | Company data, legal notice, consent text, team. |
+| `POST /api/public/enquiries` | Contact or enquiry form → creates or updates the contact and creates a lead (sends the auto-reply and notifies the agent). |
+| `POST /api/public/search-profiles` | Visitor saves a search and gets matching offers by e-mail. |
+
+Enquiry body:
+
+```json
+{
+  "name": "Maria Garcia",            // or firstName / lastName
+  "email": "maria@example.com",
+  "phone": "+49 151 …",
+  "message": "Is a viewing possible?",
+  "listing": "IM-2026-0001",          // id, reference no. or slug (optional)
+  "type": "buy",                      // buy|rent|sell|letOut|valuation|other (optional)
+  "property": { "livingArea": 120 },  // extra fields for seller/valuation requests (optional)
+  "locale": "en",                     // language of the auto-reply
+  "consent": true,                    // required (GDPR); show the consent text from /api/public/agency
+  "marketingOptIn": false,
+  "website": ""                       // honeypot: hide this input with CSS; bots fill it in
+}
+```
+
+Search profile body: the same contact fields, plus `marketingType` (required), `propertyTypes[]`, `cities[]`, `postalCodes[]`, `priceMin`, `priceMax`, `roomsMin`, `livingAreaMin`, `plotAreaMin`, `requiredFeatures[]` and `marketingOptIn: true` (required).
+
+Images come in several sizes (`thumbnail` 400×300, `card` 800×600, `large` up to 1920px) as absolute URLs.
+
+### Astro example
+
+```astro
+---
+// src/pages/[lang]/immobilien/[slug].astro
+const API = import.meta.env.BACKEND_URL // e.g. https://backend.example.com
+const { lang, slug } = Astro.params
+const res = await fetch(`${API}/api/public/listings/${slug}?locale=${lang}`)
+if (res.status === 404) return Astro.redirect(`/${lang}/404`)
+const { listing, alternates } = await res.json()
+---
+<html lang={lang}>
+  <head>
+    <title>{listing.seo.title}</title>
+    {Object.entries(alternates).map(([l, s]) => (
+      <link rel="alternate" hreflang={l} href={`/${l}/immobilien/${s}`} />
+    ))}
+  </head>
+  <body>
+    <h1>{listing.title}</h1>
+    <img src={listing.images[0]?.large} alt={listing.images[0]?.alt ?? ''} />
+    <p>{listing.description}</p>
+  </body>
+</html>
+```
+
+For static builds, call `/api/public/listings?limit=100&page=N` in `getStaticPaths()` and rebuild on change, for example with an `afterChange` hook calling your host's deploy hook. Or use Astro SSR with caching.
+
+### Authenticated API
+
+Payload's standard REST API (`/api/listings`, `/api/leads`, … with `where`, `locale`, `depth`, `select`) and GraphQL (`/api/graphql`) respect the same roles. Log in with `POST /api/users/login`, which sets an HTTP-only cookie and returns a JWT, or use an **API key**: enable it on a user, then send `Authorization: users API-Key <key>`.
+
+Extra staff endpoints:
+
+| Method & path | |
+|---|---|
+| `GET /api/listings/:id/expose?locale=en` | Exposé PDF (public only with `PUBLIC_EXPOSE=true`) |
+| `POST /api/listings/:id/sync` | Queue a portal sync now |
+| `GET /api/viewings/:id/ics` | Calendar file for a viewing |
+| `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
+| `GET /api/contacts/:id/gdpr-export` | GDPR export (admin) |
+| `POST /api/contacts/:id/gdpr-erase` | Anonymise; body `{ "force": true }` for contacts that own listings (admin) |
+| `POST /api/webhooks/portal-leads/:portalId?token=…` | Inbound portal enquiries (see below) |
+
+---
+
+## Portal sync
+
+1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
+2. **Portal sync → Portals**: add one record per portal.
+   - *OpenImmo*: FTP host, user, password and directory from the portal (Immowelt, Kleinanzeigen and others provide these).
+   - *ImmoScout24*: consumer key/secret and access token/secret (from the IS24 API programme; use the sandbox first).
+   - **Test mode is on by default**: nothing is sent and files are written to `var/portal-exports/<portal>/`. Turn it off when the credentials are correct. `PORTAL_SYNC_FORCE_TEST_MODE=true` forces test mode everywhere, for example on staging.
+3. On a listing, choose the portals under **Publish to portals**. While the status is *active* or *reserved*, every save queues an update. *Sold, rented, archived* or deselecting a portal removes the listing from that portal.
+4. Check **Portal sync → Sync status** (or the sidebar of the listing) for status, portal ID, link and errors. Failed syncs are retried four times with growing delays.
+
+**Inbound portal enquiries.** Portals deliver enquiries by e-mail. Point an e-mail parser (n8n, Zapier, Make, Mailparser) at
+`POST /api/webhooks/portal-leads/<portal-id>?token=<inbound token from the portal record>` with
+`{ firstName, lastName, email, phone, message, listingRef, externalId }`. The contact and lead are created, assigned and deduplicated by `externalId`.
+
+**Adding a connector** (for example willhaben, Homegate, idealista): implement `PortalAdapter` (`publish`, `unpublish`) in `src/portals/`, register it in `src/portals/index.ts`, and add the type option in `src/collections/Portals.ts`.
+
+---
+
+## Background jobs
+
+They run in Payload's job queue (stored in Postgres):
+
+| Task | Trigger |
+|---|---|
+| `portalSync` | Listing saved or deleted, or "Sync now" |
+| `matchSearchProfiles` | A listing becomes active |
+| `matchProfile` | A search profile is created or its criteria change |
+| `sendEmail` | All e-mails (retried if SMTP is down) |
+| `gdprRetention` | 1st of every month, 03:00 |
+
+On a **long-running server** (Docker or a VPS) the queue runs every minute automatically.
+On **serverless** hosting (Vercel), set `JOBS_AUTORUN=false` and `CRON_SECRET`, and have a cron call
+`GET /api/payload-jobs/run` with `Authorization: Bearer $CRON_SECRET` every minute.
+
+---
+
+## Deployment
+
+**Docker (recommended):**
+
+```bash
+docker build -t immo-backend .
+docker run -p 3000:3000 --env-file .env -v immo-data:/data immo-backend
+# or: docker compose --profile full up -d   (app + Postgres)
+```
+
+Migrations run automatically on start. Uploads go to `/data` (mount a volume) or to S3-compatible storage (`S3_*` variables: AWS, Hetzner, Cloudflare R2, MinIO). Private documents then use signed download URLs.
+
+Before deploying a schema change: `pnpm migrate:create <name>` and commit the generated files in `src/migrations/`.
+
+Production checklist: a strong `PAYLOAD_SECRET`, HTTPS, the correct `PAYLOAD_PUBLIC_SERVER_URL` and `FRONTEND_URL`, SMTP credentials, database backups, and the legal notice, consent text and URL pattern filled in under *Agency settings*.
+
+---
+
+## Project structure
+
+```
+src/
+  payload.config.ts        Payload config: DB, languages, collections, CORS, e-mail, storage, jobs
+  collections/             Listings, Leads, Contacts, Viewings, Tasks, SearchProfiles, Activities,
+                           Portals, PortalPublications, Media, Documents, Users
+  globals/AgencySettings   Company data, URL pattern, portal IDs, automation settings
+  access/roles.ts          Role-based access rules
+  i18n/                    Content languages + message catalogue (e-mails, Exposé)
+  portals/                 OpenImmo builder and adapter, ImmoScout24 adapter, OAuth1
+  services/                Portal sync, matching, e-mail, notifications, Exposé PDF, GDPR, ICS
+  hooks/listingSync.ts     Queues portal syncs and matching when listings change
+  jobs/                    Background task definitions
+  endpoints/               Public website API + staff endpoints
+  components/              Admin dashboard KPIs, listing sidebar actions
+  migrations/              DB migrations for production
+  seed/                    Demo data
+tests/                     Unit (OpenImmo, IS24, OAuth, matching, ICS) + integration tests
+```
+
+---
+
+## Notes & next steps
+
+- **Check portal output with each portal before going live.** The OpenImmo output follows the 1.2.7 element order and was generated and inspected here, but not validated against the official XSD (download it from openimmo.de). The ImmoScout24 field mapping follows the public API documentation and was not run against the IS24 sandbox. Each portal's onboarding usually includes a test import.
+- The ImmoScout24 REST mapping covers apartments, houses and plots. Send commercial objects through an OpenImmo connection (IS24 also accepts OpenImmo imports).
+- Portal credentials are stored in the database and only admins can read them. If your hosting requires it, add encryption at rest or move them to environment variables.
+- Rate limiting for public forms is in memory per process. Use Redis or your proxy's rate limiting when running several instances.
+- Possible extensions: automatic translation of listing texts (DeepL or Claude) with a "translate" button, two-way calendar sync, e-signature for agency agreements, owner reports (views and enquiries per listing), WhatsApp or SMS notifications.

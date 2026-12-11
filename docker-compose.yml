@@ -1,0 +1,45 @@
+# Local development: `docker compose up -d db` and run `pnpm dev` on the host,
+# or `docker compose up` to run everything in containers (production build).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: immo
+      POSTGRES_PASSWORD: immo
+      POSTGRES_DB: immo
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U immo']
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://immo:immo@db:5432/immo
+    ports:
+      - '3000:3000'
+    volumes:
+      - appdata:/data
+    profiles: ['full']
+
+  # Catches all outgoing e-mails in development: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+    profiles: ['mail']
+
+volumes:
+  pgdata:
+  appdata:

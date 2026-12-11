@@ -1,0 +1,115 @@
+import type { GlobalConfig } from 'payload'
+import { adminField, anyone, admins } from '../access/roles'
+import { L } from '../i18n/config'
+
+export const AgencySettings: GlobalConfig = {
+  slug: 'agency-settings',
+  label: L('Agentur-Einstellungen', 'Agency settings'),
+  admin: { group: L('Einstellungen', 'Settings') },
+  access: { read: anyone, update: admins },
+  fields: [
+    {
+      type: 'tabs',
+      tabs: [
+        {
+          label: L('Firma', 'Company'),
+          fields: [
+            { name: 'name', type: 'text', required: true, defaultValue: 'Muster Immobilien', label: L('Firmenname', 'Company name') },
+            { name: 'legalName', type: 'text', label: L('Rechtlicher Name', 'Legal name') },
+            { name: 'logo', type: 'upload', relationTo: 'media', label: 'Logo' },
+            {
+              type: 'row',
+              fields: [
+                { name: 'street', type: 'text', label: L('Straße & Nr.', 'Street & no.') },
+                { name: 'postalCode', type: 'text', label: L('PLZ', 'Postal code') },
+                { name: 'city', type: 'text', label: L('Ort', 'City') },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                { name: 'phone', type: 'text', label: L('Telefon', 'Phone') },
+                { name: 'email', type: 'email', label: L('E-Mail', 'E-mail') },
+                { name: 'website', type: 'text', label: L('Website', 'Website') },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                { name: 'vatId', type: 'text', label: L('USt-IdNr.', 'VAT ID') },
+                { name: 'tradeRegister', type: 'text', label: L('Handelsregister', 'Trade register') },
+                { name: 'permit34c', type: 'text', label: L('Erlaubnis § 34c GewO (Behörde)', 'Licence § 34c GewO (authority)') },
+              ],
+            },
+            { name: 'imprint', type: 'textarea', localized: true, label: L('Impressum', 'Legal notice') },
+            { name: 'privacyPolicyUrl', type: 'text', localized: true, label: L('Datenschutz-URL', 'Privacy policy URL') },
+            {
+              name: 'consentText',
+              type: 'textarea',
+              localized: true,
+              label: L('Einwilligungstext Kontaktformular', 'Contact form consent text'),
+              defaultValue:
+                'Ich willige ein, dass meine Angaben zur Bearbeitung meiner Anfrage gespeichert und verarbeitet werden.',
+            },
+          ],
+        },
+        {
+          label: L('Website & E-Mail', 'Website & e-mail'),
+          fields: [
+            {
+              name: 'listingUrlPattern',
+              type: 'text',
+              label: L('URL-Muster für Objektseiten', 'Listing page URL pattern'),
+              defaultValue: 'https://www.example.com/{locale}/immobilien/{slug}',
+              admin: {
+                description: L(
+                  'Platzhalter: {locale}, {slug}, {id}, {ref}. Wird in E-Mails und Portal-Exporten verwendet.',
+                  'Placeholders: {locale}, {slug}, {id}, {ref}. Used in e-mails and portal exports.',
+                ),
+              },
+            },
+            { name: 'emailSignature', type: 'textarea', localized: true, label: L('E-Mail-Fußzeile', 'E-mail footer') },
+            { name: 'defaultBuyerCommission', type: 'text', localized: true, label: L('Standard-Käuferprovision', 'Default buyer commission'), defaultValue: '3,57 % inkl. MwSt.' },
+          ],
+        },
+        {
+          label: L('Portale', 'Portals'),
+          fields: [
+            { name: 'openimmoProviderId', type: 'text', label: L('OpenImmo-Anbieternummer', 'OpenImmo provider ID') },
+            { name: 'openimmoAnid', type: 'text', label: 'OpenImmo ANID', access: { read: adminField } },
+            { name: 'technicalEmail', type: 'email', label: L('Technische E-Mail (für Portale)', 'Technical e-mail (for portals)') },
+          ],
+        },
+        {
+          label: L('Automatisierung', 'Automation'),
+          fields: [
+            {
+              name: 'autoMatchSearchProfiles',
+              type: 'checkbox',
+              defaultValue: true,
+              label: L('Neue Objekte automatisch mit Suchaufträgen abgleichen', 'Match new listings against search profiles automatically'),
+            },
+            {
+              name: 'leadAutoReply',
+              type: 'checkbox',
+              defaultValue: true,
+              label: L('Eingangsbestätigung an Interessenten senden', 'Send acknowledgement e-mail to prospects'),
+            },
+            {
+              name: 'dataRetentionMonths',
+              type: 'number',
+              defaultValue: 24,
+              label: L('Aufbewahrung inaktiver Interessenten (Monate)', 'Retention of inactive prospects (months)'),
+              admin: {
+                description: L(
+                  'Kontakte ohne Aktivität, ohne Objekte und ohne aktive Suchaufträge werden danach monatlich anonymisiert. 0 = aus.',
+                  'Contacts without activity, listings or active search profiles are anonymised monthly after this period. 0 = off.',
+                ),
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
