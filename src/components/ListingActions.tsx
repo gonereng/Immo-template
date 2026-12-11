@@ -7,7 +7,6 @@ export default function ListingActions() {
   const { id } = useDocumentInfo()
   const locale = useLocale()
   const [msg, setMsg] = useState<string | null>(null)
-  if (!id) return null
   const sync = async () => {
     setMsg('…')
     const res = await fetch(`/api/listings/${id}/sync`, { method: 'POST', credentials: 'include' })
@@ -65,6 +64,7 @@ export default function ListingActions() {
     cursor: 'pointer',
     fontSize: 13,
   }
+  if (!id) return null
   return (
     <div style={{ marginBottom: 24 }}>
       <a style={btn} href={`/api/listings/${id}/expose?locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
