@@ -9,6 +9,7 @@ import { syncListingToPortal } from '../../src/services/portalSync'
 import { generateExpose } from '../../src/services/expose'
 import { listingFixture } from '../fixtures'
 import { relId } from '../../src/lib/http'
+import { createSocialDraft, publishSocialPost, runScheduledSocialPosts } from '../../src/services/social'
 import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
@@ -18,7 +19,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -611,5 +612,40 @@ describe('deals & invoices', () => {
     await payload.update({ collection: 'deals', id: deal.id, data: { status: 'completed' } })
     expect((await payload.findByID({ collection: 'listings', id: listing.id })).status).toBe('sold')
     expect((await payload.findByID({ collection: 'leads', id: lead.id })).status).toBe('won')
+  })
+})
+
+describe('social media posts', () => {
+  it('queues a draft on listing events, renders the image and publishes in test mode', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Social-Wohnung', status: 'draft' } as any,
+      context: { skipSync: true },
+    })
+    await payload.update({ collection: 'listings', id: listing.id, locale: 'de', data: { status: 'active' }, context: { skipMatching: true } })
+    const jobs = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'socialDraft' } }, sort: '-createdAt', limit: 1 })
+    expect((jobs.docs[0] as any).input).toEqual({ listingId: listing.id, kind: 'new' })
+
+    const post = await createSocialDraft(req, listing.id, 'new')
+    expect(post!.status).toBe('draft')
+    expect(post!.text).toContain('Social-Wohnung')
+    expect(post!.channels).toEqual(['facebook', 'instagram'])
+    const media = await payload.findByID({ collection: 'media', id: relId(post!.image)! })
+    expect([media.mimeType, media.width, media.category]).toEqual(['image/jpeg', 1080, 'social'])
+    expect(await createSocialDraft(req, listing.id, 'new')).toBeNull() // one open draft per occasion
+
+    const published = await publishSocialPost(req, post!.id)
+    expect(published.status).toBe('published')
+    expect(published.provider).toBe('test')
+    expect(published.results!.map((r) => [r.channel, r.ok])).toEqual([['facebook', true], ['instagram', true]])
+    expect(fs.existsSync(`var/social/post-${post!.id}-instagram.json`)).toBe(true)
+
+    const scheduled = await payload.create({ collection: 'social-posts', data: { listing: listing.id, text: 'Geplant', channels: ['facebook'], status: 'draft' } })
+    const s2 = await payload.update({ collection: 'social-posts', id: scheduled.id, data: { scheduledAt: new Date(Date.now() - 1000).toISOString() } })
+    expect(s2.status).toBe('scheduled')
+    expect(await runScheduledSocialPosts(req)).toEqual({ published: 1, failed: 0 })
+    await payload.delete({ collection: 'media', where: { category: { equals: 'social' } } })
   })
 })

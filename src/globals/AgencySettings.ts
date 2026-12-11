@@ -95,6 +95,45 @@ export const AgencySettings: GlobalConfig = {
           ],
         },
         {
+          label: L('Social Media', 'Social media'),
+          fields: [
+            {
+              name: 'socialAutoDrafts',
+              type: 'checkbox',
+              defaultValue: true,
+              label: L('Entwürfe automatisch anlegen', 'Create drafts automatically'),
+              admin: { description: L('Bei neuem Objekt, Preissenkung, Reservierung, Verkauf/Vermietung. Veröffentlicht wird erst nach Freigabe.', 'For new listings, price drops, reservations, sold/let. Nothing is posted without approval.') },
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'socialChannels',
+                  type: 'select',
+                  hasMany: true,
+                  defaultValue: ['facebook', 'instagram'],
+                  label: L('Kanäle', 'Channels'),
+                  options: [
+                    { value: 'facebook', label: 'Facebook' },
+                    { value: 'instagram', label: 'Instagram' },
+                  ],
+                },
+                {
+                  name: 'socialLanguage',
+                  type: 'select',
+                  defaultValue: 'de',
+                  label: L('Sprache der Posts', 'Post language'),
+                  options: [
+                    { value: 'de', label: 'Deutsch' },
+                    { value: 'en', label: 'English' },
+                  ],
+                },
+              ],
+            },
+            { name: 'socialHashtags', type: 'text', label: L('Eigene Hashtags', 'Own hashtags'), admin: { placeholder: '#musterimmobilien #berlin' } },
+          ],
+        },
+        {
           label: L('Portale', 'Portals'),
           fields: [
             { name: 'openimmoProviderId', type: 'text', label: L('OpenImmo-Anbieternummer', 'OpenImmo provider ID') },

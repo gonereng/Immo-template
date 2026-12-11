@@ -7,6 +7,7 @@ import * as migration_20261211_211233_crm_email from './20261211_211233_crm_emai
 import * as migration_20261211_212022_valuations from './20261211_212022_valuations';
 import * as migration_20261211_212656_applications from './20261211_212656_applications';
 import * as migration_20261211_213620_deals_invoices from './20261211_213620_deals_invoices';
+import * as migration_20261211_214239_social_posts from './20261211_214239_social_posts';
 
 export const migrations = [
   {
@@ -52,6 +53,11 @@ export const migrations = [
   {
     up: migration_20261211_213620_deals_invoices.up,
     down: migration_20261211_213620_deals_invoices.down,
-    name: '20261211_213620_deals_invoices'
+    name: '20261211_213620_deals_invoices',
+  },
+  {
+    up: migration_20261211_214239_social_posts.up,
+    down: migration_20261211_214239_social_posts.down,
+    name: '20261211_214239_social_posts'
   },
 ];

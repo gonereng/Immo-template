@@ -23,6 +23,7 @@ import { Valuations } from './collections/Valuations'
 import { Applications } from './collections/Applications'
 import { Deals } from './collections/Deals'
 import { Invoices } from './collections/Invoices'
+import { SocialPosts } from './collections/SocialPosts'
 import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
@@ -91,6 +92,7 @@ export default buildConfig({
     Applications,
     Deals,
     Invoices,
+    SocialPosts,
     MarketPrices,
     EmailTemplates,
     Portals,

@@ -82,6 +82,7 @@ export interface Config {
     applications: Application;
     deals: Deal;
     invoices: Invoice;
+    'social-posts': SocialPost;
     'market-prices': MarketPrice;
     'email-templates': EmailTemplate;
     portals: Portal;
@@ -133,6 +134,7 @@ export interface Config {
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
     deals: DealsSelect<false> | DealsSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
+    'social-posts': SocialPostsSelect<false> | SocialPostsSelect<true>;
     'market-prices': MarketPricesSelect<false> | MarketPricesSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
@@ -167,6 +169,8 @@ export interface Config {
     tasks: {
       portalSync: TaskPortalSync;
       matchSearchProfiles: TaskMatchSearchProfiles;
+      socialDraft: TaskSocialDraft;
+      socialPublish: TaskSocialPublish;
       matchProfile: TaskMatchProfile;
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
@@ -419,7 +423,7 @@ export interface Media {
   id: number;
   alt?: string | null;
   caption?: string | null;
-  category?: ('photo' | 'floorplan' | 'map' | 'other') | null;
+  category?: ('photo' | 'floorplan' | 'map' | 'social' | 'other') | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -1208,6 +1212,40 @@ export interface Invoice {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-posts".
+ */
+export interface SocialPost {
+  id: number;
+  label?: string | null;
+  listing?: (number | null) | Listing;
+  kind?: ('new' | 'priceDrop' | 'reserved' | 'sold' | 'openHouse') | null;
+  language?: ('de' | 'en') | null;
+  text: string;
+  image?: (number | null) | Media;
+  channels?: ('facebook' | 'instagram')[] | null;
+  results?:
+    | {
+        channel?: string | null;
+        ok?: boolean | null;
+        externalId?: string | null;
+        url?: string | null;
+        error?: string | null;
+        at?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  status: 'draft' | 'scheduled' | 'published' | 'failed';
+  /**
+   * Set = approve and post at this time
+   */
+  scheduledAt?: string | null;
+  publishedAt?: string | null;
+  provider?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Average prices per m² (sale: €/m², rent: €/m² net cold per month). The postal code may be complete (10115) or a prefix (101, 10).
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1316,6 +1354,8 @@ export interface PayloadJob {
           | 'inline'
           | 'portalSync'
           | 'matchSearchProfiles'
+          | 'socialDraft'
+          | 'socialPublish'
           | 'matchProfile'
           | 'sendEmail'
           | 'gdprRetention'
@@ -1361,6 +1401,8 @@ export interface PayloadJob {
         | 'inline'
         | 'portalSync'
         | 'matchSearchProfiles'
+        | 'socialDraft'
+        | 'socialPublish'
         | 'matchProfile'
         | 'sendEmail'
         | 'gdprRetention'
@@ -1452,6 +1494,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'invoices';
         value: number | Invoice;
+      } | null)
+    | ({
+        relationTo: 'social-posts';
+        value: number | SocialPost;
       } | null)
     | ({
         relationTo: 'market-prices';
@@ -2085,6 +2131,36 @@ export interface InvoicesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-posts_select".
+ */
+export interface SocialPostsSelect<T extends boolean = true> {
+  label?: T;
+  listing?: T;
+  kind?: T;
+  language?: T;
+  text?: T;
+  image?: T;
+  channels?: T;
+  results?:
+    | T
+    | {
+        channel?: T;
+        ok?: T;
+        externalId?: T;
+        url?: T;
+        error?: T;
+        at?: T;
+        id?: T;
+      };
+  status?: T;
+  scheduledAt?: T;
+  publishedAt?: T;
+  provider?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "market-prices_select".
  */
 export interface MarketPricesSelect<T extends boolean = true> {
@@ -2391,6 +2467,13 @@ export interface AgencySetting {
   iban?: string | null;
   bic?: string | null;
   invoiceFooter?: string | null;
+  /**
+   * For new listings, price drops, reservations, sold/let. Nothing is posted without approval.
+   */
+  socialAutoDrafts?: boolean | null;
+  socialChannels?: ('facebook' | 'instagram')[] | null;
+  socialLanguage?: ('de' | 'en') | null;
+  socialHashtags?: string | null;
   openimmoProviderId?: string | null;
   openimmoAnid?: string | null;
   technicalEmail?: string | null;
@@ -2456,6 +2539,10 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   iban?: T;
   bic?: T;
   invoiceFooter?: T;
+  socialAutoDrafts?: T;
+  socialChannels?: T;
+  socialLanguage?: T;
+  socialHashtags?: T;
   openimmoProviderId?: T;
   openimmoAnid?: T;
   technicalEmail?: T;
@@ -2529,6 +2616,30 @@ export interface TaskMatchSearchProfiles {
   };
   output: {
     matched?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocialDraft".
+ */
+export interface TaskSocialDraft {
+  input: {
+    listingId: number;
+    kind: string;
+  };
+  output: {
+    postId?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocialPublish".
+ */
+export interface TaskSocialPublish {
+  input?: unknown;
+  output: {
+    published?: number | null;
+    failed?: number | null;
   };
 }
 /**

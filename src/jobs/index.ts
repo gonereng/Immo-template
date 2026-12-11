@@ -3,6 +3,7 @@ import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { purgeApplications } from '../services/applications'
 import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
+import { createSocialDraft, runScheduledSocialPosts, type SocialKind } from '../services/social'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
 import { runViewingReminders } from '../services/booking'
@@ -55,6 +56,30 @@ export const jobs: JobsConfig = {
         const { matched } = await runMatchingForListing(req, input.listingId)
         return { output: { matched } }
       },
+    },
+    {
+      slug: 'socialDraft',
+      label: 'Social media draft',
+      retries: 1,
+      inputSchema: [
+        { name: 'listingId', type: 'number', required: true },
+        { name: 'kind', type: 'text', required: true },
+      ],
+      handler: async ({ input, req }) => {
+        const post = await createSocialDraft(req, input.listingId, input.kind as SocialKind)
+        return { output: { postId: post?.id ?? null } }
+      },
+      outputSchema: [{ name: 'postId', type: 'number' }],
+    },
+    {
+      slug: 'socialPublish',
+      label: 'Publish scheduled social posts',
+      schedule: [{ cron: '0 */5 * * * *', queue: 'default' }],
+      outputSchema: [
+        { name: 'published', type: 'number' },
+        { name: 'failed', type: 'number' },
+      ],
+      handler: async ({ req }) => ({ output: await runScheduledSocialPosts(req) }),
     },
     {
       slug: 'matchProfile',

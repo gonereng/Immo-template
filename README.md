@@ -196,6 +196,9 @@ Extra staff endpoints:
 | `GET /api/invoices/:id/pdf` | Invoice PDF (drafts are marked *draft*) |
 | `POST /api/invoices/:id/send` | Issue (assigns the number) and e-mail with the PDF; body `{ "to"? }` |
 | `POST /api/invoices/:id/cancel` | Cancel: creates a cancellation invoice |
+| `POST /api/listings/:id/social-post` | Create a social media draft now; body `{ "kind": "new\|priceDrop\|reserved\|sold\|openHouse", "locale": "de" }` |
+| `POST /api/social-posts/:id/publish` | Publish now (retries only failed channels) |
+| `POST /api/social-posts/:id/image` | Render the post image again |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
@@ -327,6 +330,16 @@ A **deal** (*Vorgang*) follows a sale or letting from the first offer to the han
 
 ---
 
+## Social media posts
+
+When a listing goes live, gets cheaper, is reserved, or is sold or let, a **draft post** appears under *Marketing → Social media*. It has a caption in the chosen language (headline, title, price · rooms · m² · city, short description, link with UTM tags, hashtags) and a **1080×1080 image**: the cover photo with a status badge (*New*, *Price reduced*, *Reserved*, *Sold*/*Let*), title and key facts. You can also create one with *Create social post* on the listing.
+
+Nothing is posted automatically. Edit the text, then **Publish now**, or set **Scheduled for** (this approves it) and the job posts it at that time.
+
+Channels: a **Facebook page** (photo post) and an **Instagram business account** (media container + publish), both through the Meta Graph API. Set `META_PAGE_ID`, `META_PAGE_TOKEN` (a long-lived page access token with `pages_manage_posts`, `instagram_content_publish`) and `META_IG_USER_ID`. Instagram fetches the image from its URL, so `PAYLOAD_PUBLIC_SERVER_URL` must be publicly reachable. Without a token, **test mode** writes each post to `var/social/` and marks it published. Settings (*Settings → Agency → Social media*): automatic drafts on/off, channels, post language, your own hashtags.
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
@@ -355,6 +368,8 @@ They run in Payload's job queue (stored in Postgres):
 | `matchSearchProfiles` | A listing becomes active |
 | `matchProfile` | A search profile is created or its criteria change |
 | `sendEmail` | All e-mails (retried if SMTP is down) |
+| `socialDraft` | Listing becomes active, gets cheaper, reserved, sold or let |
+| `socialPublish` | Every 5 minutes: posts scheduled social posts that are due |
 | `invoiceOverdue` | Daily 06:10: marks overdue invoices and creates a reminder task |
 | `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications) |
 

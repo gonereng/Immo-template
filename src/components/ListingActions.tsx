@@ -37,6 +37,18 @@ export default function ListingActions() {
   }
   const [slotForm, setSlotForm] = useState({ day: '', from: '10:00', to: '13:00', duration: '30', capacity: '1' })
   const [showSlots, setShowSlots] = useState(false)
+  const socialPost = async () => {
+    setMsg('…')
+    const res = await fetch(`/api/listings/${id}/social-post`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'new', locale: locale?.code }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) return setMsg(`Fehler / error: ${body?.error ?? res.status}`)
+    window.location.href = `/admin/collections/social-posts/${body.id}`
+  }
   const createSlots = async () => {
     if (!slotForm.day) return setMsg('Datum fehlt / date missing')
     setMsg('…')
@@ -81,6 +93,9 @@ export default function ListingActions() {
       </a>
       <button type="button" style={btn} onClick={sendReport}>
         ✉️ Bericht an Eigentümer senden / Send to owner
+      </button>
+      <button type="button" style={btn} onClick={socialPost}>
+        📣 Social-Media-Post erstellen / Create social post
       </button>
       <button type="button" style={btn} onClick={() => setShowSlots(!showSlots)}>
         🗓 Buchbare Termine anlegen / Add booking slots

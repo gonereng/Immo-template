@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook, CollectionBeforeDeleteHook } from 'payload'
 import type { Listing, PortalPublication } from '../payload-types'
 import { relId } from '../lib/http'
+import { socialEventFor } from '../services/social'
 
 const LIVE = ['active', 'reserved']
 
@@ -33,6 +34,12 @@ export const listingAfterChange: CollectionAfterChangeHook<Listing> = async ({ d
     if (settings?.autoMatchSearchProfiles !== false) {
       await req.payload.jobs.queue({ task: 'matchSearchProfiles', input: { listingId: doc.id }, req })
     }
+  }
+
+  const social = context.skipSocial ? null : socialEventFor(doc, previousDoc)
+  if (social) {
+    const settings = await req.payload.findGlobal({ slug: 'agency-settings', depth: 0, req })
+    if (settings?.socialAutoDrafts !== false) await req.payload.jobs.queue({ task: 'socialDraft', input: { listingId: doc.id, kind: social }, req })
   }
   return doc
 }

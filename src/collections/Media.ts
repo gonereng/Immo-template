@@ -25,6 +25,7 @@ export const Media: CollectionConfig = {
         { value: 'photo', label: L('Foto', 'Photo') },
         { value: 'floorplan', label: L('Grundriss', 'Floor plan') },
         { value: 'map', label: L('Lageplan', 'Map') },
+        { value: 'social', label: L('Social-Media-Bild', 'Social media image') },
         { value: 'other', label: L('Sonstiges', 'Other') },
       ],
     },
