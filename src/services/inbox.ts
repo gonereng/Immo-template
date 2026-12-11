@@ -51,6 +51,7 @@ export async function pollInbox(req: PayloadRequest) {
         const result = await processInbound(req, {
           from: { address: (from.address ?? '').toLowerCase(), name: from.name },
           to,
+          replyTo: addrList(parsed.replyTo)[0]?.address?.toLowerCase(),
           subject: parsed.subject ?? '',
           text: parsed.text ?? '',
           html: typeof parsed.html === 'string' ? parsed.html : undefined,

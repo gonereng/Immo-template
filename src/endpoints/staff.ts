@@ -9,6 +9,7 @@ import { eraseContact, exportContactData } from '../services/gdpr'
 import { buildIcs } from '../services/ics'
 import { AiError } from '../services/ai'
 import { translateListing } from '../services/translate'
+import { createPortalLead } from '../services/portalLeads'
 import { buildOwnerReport, renderOwnerReport, sendOwnerReport } from '../services/ownerReport'
 
 const requireStaff = (req: PayloadRequest) => (isStaff(req.user) ? null : errorResponse(req, 401, 'Unauthorized'))
@@ -184,48 +185,22 @@ export const portalLeadWebhook: Endpoint = {
     const b = (req.data ?? {}) as Record<string, string | undefined>
     if (!b.email && !b.phone) return errorResponse(req, 400, 'email or phone required')
 
-    if (b.externalId) {
-      const dup = await req.payload.count({ collection: 'leads', where: { externalId: { equals: b.externalId } }, overrideAccess: true, req })
-      if (dup.totalDocs) return json(req, { ok: true, duplicate: true })
-    }
-    const listing = b.listingRef
-      ? ((await req.payload.find({ collection: 'listings', where: { referenceNumber: { equals: b.listingRef } }, limit: 1, depth: 0, overrideAccess: true, req })).docs[0] as Listing | undefined)
-      : undefined
-    const email = b.email?.toLowerCase()
-    let contact = email
-      ? ((await req.payload.find({ collection: 'contacts', where: { email: { equals: email } }, limit: 1, depth: 0, overrideAccess: true, req })).docs[0] as Contact | undefined)
-      : undefined
-    if (!contact) {
-      contact = (await req.payload.create({
-        collection: 'contacts',
-        data: {
-          firstName: b.firstName,
-          lastName: b.lastName,
-          email,
-          phone: b.phone,
-          preferredLanguage: resolveLocale(b.locale),
-          types: [listing?.marketingType === 'rent' ? 'tenant' : 'buyer'],
-          gdpr: { consentGiven: true, consentSource: `portal:${portal.name}`, consentDate: new Date().toISOString() },
-        },
-        overrideAccess: true,
-        req,
-      })) as Contact
-    }
-    const lead = await req.payload.create({
-      collection: 'leads',
-      data: {
-        contact: contact.id,
-        listing: listing?.id,
-        source: (portal.leadSource as Lead['source']) || 'otherPortal',
-        status: 'new',
-        type: listing?.marketingType === 'rent' ? 'rent' : 'buy',
-        message: b.message,
-        externalId: b.externalId,
-      },
-      overrideAccess: true,
-      context: { sendAcknowledgement: false },
-      req,
+    const res = await createPortalLead(req, {
+      source: (portal.leadSource as Lead['source']) || 'otherPortal',
+      portalName: portal.name,
+      email: b.email,
+      phone: b.phone,
+      firstName: b.firstName,
+      lastName: b.lastName,
+      message: b.message,
+      locale: b.locale,
+      externalId: b.externalId,
+      listingRefs: b.listingRef ? [b.listingRef] : [],
+      portalListingIds: b.portalListingId ? [b.portalListingId] : [],
+      listingTitle: b.listingTitle,
     })
+    if (res.duplicate) return json(req, { ok: true, duplicate: true })
+    const lead = res.lead!
     return json(req, { ok: true, id: lead.id }, 201)
   },
 }

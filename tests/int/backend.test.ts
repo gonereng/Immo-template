@@ -404,3 +404,30 @@ describe('CRM e-mail', () => {
     expect(notes).toContain(agentA.email)
   })
 })
+
+describe('portal enquiry e-mails', () => {
+  it('turns an ImmoScout24 mail into a lead for the right listing, once', async () => {
+    await import('../../src/services/portalMail')
+    const { processInbound } = await import('../../src/services/inbox')
+    const req = await createLocalReq({}, payload)
+    const l = await payload.create({ collection: 'listings', data: { ...baseListing(), status: 'active', agent: agentA.id }, context: { skipSync: true, skipMatching: true } })
+    const mail = {
+      from: { address: 'noreply@immobilienscout24.de' },
+      to: ['crm@agency.test'],
+      subject: 'Kontaktanfrage',
+      messageId: '<portal-1@test>',
+      text: `Ihre Objekt-Nr.: ${l.referenceNumber}\nVorname: Lena\nNachname: Portal\nE-Mail: lena@test.dev\nTelefon: 0170 1111111\nNachricht: Noch frei?`,
+    }
+    expect(await processInbound(req, mail)).toBe('lead')
+    expect(await processInbound(req, mail)).toBe('lead') // duplicate is recognised, no second lead
+    const leads = await payload.find({ collection: 'leads', where: { externalId: { equals: '<portal-1@test>' } }, depth: 0 })
+    expect(leads.totalDocs).toBe(1)
+    const lead = leads.docs[0] as any
+    expect(lead.source).toBe('immoscout24')
+    expect(lead.listing).toBe(l.id)
+    expect(lead.assignedTo).toBe(agentA.id)
+    expect(lead.message).toBe('Noch frei?')
+    // ordinary mail is stored as a message instead
+    expect(await processInbound(req, { from: { address: 'friend@example.com' }, to: ['crm@agency.test'], subject: 'Hi', text: 'Hallo' })).toBe('message')
+  })
+})

@@ -171,6 +171,8 @@ export async function sendCrmEmail(req: PayloadRequest, input: SendCrmEmailInput
 export type InboundMail = {
   from: { address: string; name?: string }
   to: string[]
+  /** Reply-To header (portals put the prospect's address here) */
+  replyTo?: string
   subject: string
   text: string
   messageId?: string

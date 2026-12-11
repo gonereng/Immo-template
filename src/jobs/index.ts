@@ -10,6 +10,7 @@ import type { QueuedEmail } from '../services/email'
 import { generateExpose } from '../services/expose'
 import { resolveLocale } from '../i18n/config'
 import { pollInbox } from '../services/inbox'
+import '../services/portalMail' // registers the portal enquiry parser with the inbox
 
 export const jobs: JobsConfig = {
   access: {

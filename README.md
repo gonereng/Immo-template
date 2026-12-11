@@ -193,7 +193,7 @@ Extra staff endpoints:
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
 | `GET /api/contacts/:id/gdpr-export` | GDPR export (admin) |
 | `POST /api/contacts/:id/gdpr-erase` | Anonymise; body `{ "force": true }` for contacts that own listings (admin) |
-| `POST /api/webhooks/portal-leads/:portalId?token=…` | Inbound portal enquiries (see below) |
+| `POST /api/webhooks/portal-leads/:portalId?token=…` | Inbound portal enquiries as JSON: `email`, `phone`, `firstName`, `lastName`, `message`, `listingRef`, `portalListingId`, `listingTitle`, `externalId`, `locale` |
 
 ---
 
@@ -254,6 +254,8 @@ Count a view from the Astro listing page:
 - **Write e-mails from a lead or contact** with the *Write e-mail* box. Pick a template, edit the text and send; the Exposé PDF can be attached. The agent's signature is added. Every e-mail is stored under **E-mails** on the lead and contact, with its delivery status (*queued → sent / failed*), and in the history.
 - **Templates** (*Communication → E-mail templates*) have a subject and text per language. The contact's language is used. Placeholders: `{{greeting}}` (e.g. "Sehr geehrte Frau Meier," / "Dear Ms Meier,"), `{{contact.firstName}}`, `{{contact.lastName}}`, `{{contact.name}}`, `{{listing.title}}`, `{{listing.referenceNumber}}`, `{{listing.url}}`, `{{listing.price}}`, `{{listing.city}}`, `{{agent.name}}`, `{{agent.phone}}`, `{{agent.mobile}}`, `{{agent.email}}`, `{{agency.name}}`, `{{agency.phone}}`, `{{viewing.date}}`. The seed adds three examples.
 - **Replies land in the CRM.** Set `INBOUND_EMAIL_ADDRESS` (e.g. `crm@agency.de`) and the IMAP settings for that mailbox. CRM e-mails then use the reply address `crm+m<id>@agency.de`, so a reply is linked to the right lead even when it comes from another address. Other mail to the inbox is linked by the sender's address. The agent gets a notification. The inbox is read every 5 minutes; processed mail is marked as read (and moved to `IMAP_PROCESSED_FOLDER` if set). Your mail provider must support plus addressing (Gmail, Google Workspace, Microsoft 365, most hosts do).
+
+**Portal enquiries by e-mail.** Most portals send enquiries as e-mails. If the inbox above receives them (forward the portal notifications there), they become **leads automatically**: the portal is recognised by the sender (ImmoScout24, Immowelt/Immonet, Kleinanzeigen and some regional portals), name, e-mail, phone, address and message are read from the "Label: value" lines, and the listing is found by your reference number, the portal's own listing id (as stored in the sync status) or the title. The lead gets the portal as source and goes to the listing's agent; the same e-mail never creates two leads. E-mails the parser doesn't recognise are kept as normal messages, so nothing is lost. Portal formats change now and then: check a few real enquiries per portal and, if a field is missed, add its label in `src/services/portalMail.ts`.
 
 | Method & path | |
 |---|---|
