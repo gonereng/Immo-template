@@ -27,8 +27,8 @@ async function main() {
   const log = (m: string) => payload.logger.info(`[seed] ${m}`)
 
   if (fresh) {
-    for (const c of ['messages', 'newsletters', 'newsletter-subscribers', 'invoices', 'deals', 'applications', 'documents', 'email-templates', 'valuations', 'market-prices', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
-      await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
+    for (const c of ['messages', 'kyc-checks', 'signature-requests', 'social-posts', 'newsletters', 'newsletter-subscribers', 'invoices', 'deals', 'applications', 'documents', 'email-templates', 'valuations', 'market-prices', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
+      await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true, retentionPurge: true } })
     }
     await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } }, overrideAccess: true })
     log('wiped existing data')

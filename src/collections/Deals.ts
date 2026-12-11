@@ -1,3 +1,4 @@
+import { AML_GATED_STATUSES, amlRequired, dealKycStatus, listingMonthlyRent } from '../services/kyc'
 import { ValidationError, type CollectionConfig, type PayloadRequest } from 'payload'
 import { admins, assignedOrUnassigned, staff } from '../access/roles'
 import { DEFAULT_LOCALE, L, opts } from '../i18n/config'
@@ -5,6 +6,7 @@ import { relId } from '../lib/http'
 import { logActivity } from '../services/activity'
 import { COMMISSION_MESSAGES, checkCommission, commissionNet } from '../services/commission'
 import type { Deal, Listing } from '../payload-types'
+import { createDealKycEndpoint, dealKycEndpoint } from '../endpoints/kyc'
 import { dealInvoicesEndpoint } from '../endpoints/deals'
 
 export const DEAL_STATUSES = opts([
@@ -101,7 +103,7 @@ export const Deals: CollectionConfig = {
     group: L('CRM', 'CRM'),
   },
   defaultSort: '-updatedAt',
-  endpoints: [dealInvoicesEndpoint],
+  endpoints: [dealInvoicesEndpoint, dealKycEndpoint, createDealKycEndpoint],
   access: { read: assignedOrUnassigned('agent'), create: staff, update: assignedOrUnassigned('agent'), delete: admins },
   hooks: {
     beforeChange: [
@@ -139,6 +141,30 @@ export const Deals: CollectionConfig = {
             collection: 'deals',
             errors: errors.map((e) => ({ path: 'commission.buyerShare', message: COMMISSION_MESSAGES[e.code][req.locale === 'en' ? 'en' : 'de'] })),
           })
+        }
+        // GwG: both parties identified before the notary appointment / signing
+        const nextStatus = data.status ?? m.status
+        if (AML_GATED_STATUSES.includes(nextStatus) && nextStatus !== originalDoc?.status && !req.context?.skipAml) {
+          const settings = await req.payload.findGlobal({ slug: 'agency-settings', depth: 0, req })
+          if (settings?.amlEnforce !== false && amlRequired(marketingType, listingMonthlyRent(listing))) {
+            const parties = await dealKycStatus(req, { buyer: m.buyer, seller: m.seller })
+            const open = parties.filter((p) => p.status !== 'complete')
+            if (open.length) {
+              const who = open.map((p) => `${p.role === 'buyer' ? (req.locale === 'en' ? 'buyer' : 'Käufer') : req.locale === 'en' ? 'seller' : 'Verkäufer'}${p.name ? ` (${p.name})` : ''}`).join(', ')
+              throw new ValidationError({
+                collection: 'deals',
+                errors: [
+                  {
+                    path: 'status',
+                    message:
+                      req.locale === 'en'
+                        ? `AML (GwG): identification of the ${who} is missing or incomplete – see the "AML" tab.`
+                        : `GwG: Identifizierung von ${who} fehlt oder ist unvollständig – siehe Reiter „GwG“.`,
+                  },
+                ],
+              })
+            }
+          }
         }
         data.commission = {
           ...c,
@@ -294,6 +320,17 @@ export const Deals: CollectionConfig = {
               ],
             },
             { name: 'cancelReason', type: 'text', label: L('Grund für Abbruch', 'Reason for cancellation'), admin: { condition: (data) => data?.status === 'cancelled' } },
+          ],
+        },
+        {
+          label: L('GwG', 'AML'),
+          description: L(
+            'Geldwäschegesetz: Käufer und Verkäufer müssen vor dem Notartermin identifiziert sein (Miete erst ab 10.000 € monatlich).',
+            'Money Laundering Act: buyer and seller must be identified before the notary appointment (lettings only from €10,000/month).',
+          ),
+          fields: [
+            { name: 'dealKyc', type: 'ui', admin: { components: { Field: '@/components/DealKyc' } } },
+            { name: 'kycChecks', type: 'join', collection: 'kyc-checks', on: 'deal', label: L('Identifizierungen', 'Checks') },
           ],
         },
         {

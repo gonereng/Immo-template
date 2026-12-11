@@ -1,3 +1,4 @@
+import { retainedKycDocuments } from './kyc'
 import type { PayloadRequest, Where } from 'payload'
 
 /** GDPR Art. 15/20: everything stored about a contact, as JSON. */
@@ -19,6 +20,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
   ])
   const newsletter = await payload.find({ collection: 'newsletter-subscribers', where: nlWhere, ...base })
   const signatures = await payload.find({ collection: 'signature-requests', where: by, ...base })
+  const kycChecks = await payload.find({ collection: 'kyc-checks', where: by, ...base })
   return {
     exportedAt: new Date().toISOString(),
     contact,
@@ -28,6 +30,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     searchProfiles: searchProfiles.docs,
     tasks: tasks.docs,
     applications: applications.docs.map(({ token: _t, ...a }) => a),
+    kycChecks: kycChecks.docs,
     signatureRequests: signatures.docs.map(({ token: _t, ...s }) => s),
     newsletter: newsletter.docs.map(({ confirmToken: _c, unsubscribeToken: _u, ...n }) => n),
     documents: documents.docs.map((d) => ({ id: d.id, title: d.title, type: d.type, filename: d.filename })),
@@ -82,7 +85,11 @@ export async function eraseContact(req: PayloadRequest, contactId: number | stri
   // signed contracts are kept (commercial retention periods); unsigned requests are deleted
   await payload.delete({ collection: 'signature-requests', where: { and: [by, { status: { not_equals: 'signed' } }] }, ...common })
   const signed = await payload.find({ collection: 'signature-requests', where: { and: [by, { status: { equals: 'signed' } }] }, depth: 0, limit: 1000, ...common })
-  const keep = signed.docs.map((d) => (typeof d.signedDocument === 'object' ? d.signedDocument?.id : d.signedDocument)).filter(Boolean) as number[]
+  // signed contracts and AML ID copies are subject to retention periods and stay
+  const keep = [
+    ...(signed.docs.map((d) => (typeof d.signedDocument === 'object' ? d.signedDocument?.id : d.signedDocument)).filter(Boolean) as number[]),
+    ...(await retainedKycDocuments(req, contactId)),
+  ]
   await payload.delete({ collection: 'documents', where: keep.length ? { and: [by, { id: { not_in: keep } }] } : by, ...common })
   return { ok: true as const }
 }

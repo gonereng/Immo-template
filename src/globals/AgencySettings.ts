@@ -73,6 +73,30 @@ export const AgencySettings: GlobalConfig = {
           ],
         },
         {
+          label: L('Compliance', 'Compliance'),
+          fields: [
+            {
+              name: 'amlEnforce',
+              type: 'checkbox',
+              defaultValue: true,
+              label: L('GwG-Identifizierung erzwingen', 'Enforce AML identification'),
+              admin: {
+                description: L(
+                  'Vorgänge können erst auf „Notartermin“, „Unterschrieben“ oder „Abgeschlossen“ gesetzt werden, wenn Käufer und Verkäufer vollständig identifiziert sind.',
+                  'Deals can only be set to "notary", "signed" or "completed" when buyer and seller are fully identified.',
+                ),
+              },
+            },
+            {
+              name: 'checklistReminders',
+              type: 'checkbox',
+              defaultValue: true,
+              label: L('Erinnerungsaufgaben für fehlende Unterlagen', 'Reminder tasks for missing documents'),
+              admin: { description: L('Wöchentlich (Montag) je Objekt eine Aufgabe für den Betreuer.', 'Weekly (Monday), one task per listing for its agent.') },
+            },
+          ],
+        },
+        {
           label: L('Rechnungen', 'Invoices'),
           fields: [
             {

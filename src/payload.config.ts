@@ -26,6 +26,7 @@ import { Invoices } from './collections/Invoices'
 import { SocialPosts } from './collections/SocialPosts'
 import { Newsletters } from './collections/Newsletters'
 import { SignatureRequests } from './collections/SignatureRequests'
+import { KycChecks } from './collections/KycChecks'
 import { NewsletterSubscribers } from './collections/NewsletterSubscribers'
 import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
@@ -99,6 +100,7 @@ export default buildConfig({
     Deals,
     Invoices,
     SignatureRequests,
+    KycChecks,
     SocialPosts,
     Newsletters,
     NewsletterSubscribers,

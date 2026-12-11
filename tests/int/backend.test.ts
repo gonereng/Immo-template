@@ -14,6 +14,8 @@ import { createSocialDraft, publishSocialPost, runScheduledSocialPosts } from '.
 import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
 import { confirmSubscription, purgePendingSubscribers, runNewsletterBatch, sendTestNewsletter, startNewsletter, subscribe, unsubscribe } from '../../src/services/newsletter'
 import { generateSignPdf } from '../../src/services/signs'
+import { listingChecklist, runChecklistReminders } from '../../src/services/documentChecklist'
+import { purgeExpiredKyc } from '../../src/services/kyc'
 import { createSignatureRequest, declineRequest, findOpenByToken, runSignatureExpiry, sendSignatureRequest, signRequest, textHash } from '../../src/services/signatures'
 import { signPublicEndpoints } from '../../src/endpoints/signs'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
@@ -24,8 +26,8 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'signature-requests', 'newsletters', 'newsletter-subscribers', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
-    await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
+  for (const c of ['messages', 'kyc-checks', 'signature-requests', 'newsletters', 'newsletter-subscribers', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+    await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true, retentionPurge: true } })
   }
 }
 
@@ -614,7 +616,8 @@ describe('deals & invoices', () => {
     expect(od.tasks).toBe(1)
     expect((await runInvoiceOverdue(req)).tasks).toBe(0)
 
-    await payload.update({ collection: 'deals', id: deal.id, data: { status: 'completed' } })
+    // AML checks are covered in their own test
+    await payload.update({ collection: 'deals', id: deal.id, data: { status: 'completed' }, context: { skipAml: true } })
     expect((await payload.findByID({ collection: 'listings', id: listing.id })).status).toBe('sold')
     expect((await payload.findByID({ collection: 'leads', id: lead.id })).status).toBe('won')
   })
@@ -821,5 +824,81 @@ describe('e-signature', () => {
     expect((await eraseContact(req, contact.id)).ok).toBe(true)
     expect((await payload.find({ collection: 'signature-requests', where: { contact: { equals: contact.id } } })).docs.map((d) => d.status)).toEqual(['signed'])
     expect(await payload.findByID({ collection: 'documents', id: doc.id })).toBeTruthy()
+  })
+})
+
+const validationMessage = async (p: Promise<unknown>) => {
+  try {
+    await p
+  } catch (err) {
+    return ((err as any).data?.errors ?? []).map((e: any) => e.message).join(' ')
+  }
+  return 'no error'
+}
+
+describe('AML (GwG) checks', () => {
+  it('blocks the notary step until both parties are identified and keeps the records', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const seller = await payload.create({ collection: 'contacts', data: { firstName: 'Vera', lastName: 'Verkauf', email: 'vera@test.dev' } })
+    const buyer = await payload.create({ collection: 'contacts', data: { firstName: 'Karl', lastName: 'Kauf', email: 'karl@test.dev' } })
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'GwG-Haus', status: 'active', owner: seller.id } as any,
+      context: { skipSync: true, skipMatching: true, skipSocial: true },
+    })
+    const deal = await payload.create({ collection: 'deals', data: { listing: listing.id, buyer: buyer.id } as any })
+    expect(await validationMessage(payload.update({ collection: 'deals', id: deal.id, data: { status: 'notary' } }))).toMatch(/GwG: Identifizierung von Käufer \(Karl Kauf\), Verkäufer \(Vera Verkauf\)/)
+
+    const id = { birthDate: '1980-01-01', birthPlace: 'Berlin', nationality: 'deutsch', idType: 'idCard', idNumber: 'X1', idAuthority: 'Berlin', idValidUntil: '2031-01-01', method: 'inPerson', identifiedAt: '2026-12-01', sanctionsChecked: true, riskLevel: 'normal' }
+    const idDoc = await payload.create({ collection: 'documents', data: { title: 'Ausweis Karl', type: 'identity', contact: buyer.id }, file: { name: 'ausweis.pdf', mimetype: 'application/pdf', data: Buffer.from('%PDF-1.4 test'), size: 13 } })
+    const k1 = await payload.create({ collection: 'kyc-checks', data: { contact: buyer.id, deal: deal.id, role: 'buyer', firstName: 'Karl', lastName: 'Kauf', address: { street: 'A 1', city: 'Berlin' }, ...id, idCopy: [idDoc.id] } as any, req })
+    expect([k1.status, k1.missing, k1.retainUntil?.slice(0, 4)]).toEqual(['complete', null, String(new Date().getFullYear() + 5)])
+    const k2 = await payload.create({ collection: 'kyc-checks', data: { contact: seller.id, role: 'seller', firstName: 'Vera', lastName: 'Verkauf', address: { street: 'B 2', city: 'Berlin' }, ...id, riskLevel: 'high' } as any, req })
+    expect([k2.status, k2.missing]).toEqual(['open', 'sourceOfFunds'])
+    expect(await validationMessage(payload.update({ collection: 'deals', id: deal.id, data: { status: 'notary' } }))).toMatch(/von Verkäufer \(Vera/)
+    await payload.update({ collection: 'kyc-checks', id: k2.id, data: { sourceOfFunds: 'Verkauf Vorobjekt' }, req })
+    expect((await payload.update({ collection: 'deals', id: deal.id, data: { status: 'notary' } })).status).toBe('notary')
+
+    // retention: no deletion, GDPR erase keeps check and ID copy, purge after the period
+    await expect(payload.delete({ collection: 'kyc-checks', id: k1.id })).rejects.toThrow(/2031|must be kept|Aufbewahrung/)
+    expect((await eraseContact(req, buyer.id)).ok).toBe(true)
+    expect(await payload.findByID({ collection: 'kyc-checks', id: k1.id })).toBeTruthy()
+    expect(await payload.findByID({ collection: 'documents', id: idDoc.id })).toBeTruthy()
+    await payload.update({ collection: 'kyc-checks', id: k1.id, data: { retainUntil: '2020-12-31T23:59:59.000Z' } })
+    expect(await purgeExpiredKyc(req)).toEqual({ deleted: 1 })
+    await expect(payload.findByID({ collection: 'documents', id: idDoc.id })).rejects.toThrow()
+  })
+})
+
+describe('document checklist', () => {
+  it('shows missing documents and keeps one reminder task per listing up to date', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Checklisten-Wohnung', status: 'active', marketingType: 'sale', propertyType: 'apartment', agent: agentA.id } as any,
+      context: { skipSync: true, skipMatching: true, skipSocial: true },
+    })
+    const before = await listingChecklist(req, listing)
+    expect(before.missing).toEqual(['contract', 'energyCertificate', 'landRegister', 'declarationOfDivision', 'floorPlan', 'protocol', 'economicPlan'])
+    const label = (t: string) => t
+    expect((await runChecklistReminders(req, label)).tasks).toBeGreaterThanOrEqual(1)
+    expect(await runChecklistReminders(req, label)).toEqual({ tasks: 0, updated: 0 }) // no duplicates
+    const own = (await payload.find({ collection: 'tasks', where: { listing: { equals: listing.id } } })).docs
+    expect(own.length).toBe(1)
+    const task = own[0]
+    expect(task.description).toContain('• declarationOfDivision')
+    expect([relId(task.assignedTo), task.priority]).toEqual([agentA.id, 'high'])
+
+    for (const type of ['contract', 'energyCertificate', 'landRegister', 'floorPlan', 'protocol', 'economicPlan'] as const) {
+      await payload.create({ collection: 'documents', data: { title: type, type, listing: listing.id }, file: { name: `${type}.pdf`, mimetype: 'application/pdf', data: Buffer.from('%PDF-1.4'), size: 8 } })
+    }
+    const l2 = await payload.update({ collection: 'listings', id: listing.id, data: { checklistSkip: ['declarationOfDivision'] }, context: { skipSync: true, skipSocial: true } })
+    const after = await listingChecklist(req, l2)
+    expect(after.complete).toBe(true)
+    expect(after.items.find((i) => i.type === 'declarationOfDivision')!.skipped).toBe(true)
+    expect((await runChecklistReminders(req, label)).updated).toBe(1)
+    expect((await payload.findByID({ collection: 'tasks', id: task.id })).status).toBe('done')
   })
 })

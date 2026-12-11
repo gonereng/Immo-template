@@ -1,7 +1,9 @@
+import { default as default_26177c7925fd14a1888fe21172fb303f } from '@/components/DocumentChecklist'
 import { default as default_081fb87e9b136ae417c729bbd2e87457 } from '@/components/ApplicantRanking'
 import { default as default_6d8ace166fd045b424b6d5e1295f8d4a } from '@/components/ListingActions'
 import { default as default_51acbfc6d1831a49438cd8d37c3ca579 } from '@/components/ComposeEmail'
 import { default as default_a15ec413ceb489bb20364fcc023d01f3 } from '@/components/LeadActions'
+import { default as default_a5d2ee34f775a224abe55cc50cefeed7 } from '@/components/DealKyc'
 import { default as default_c2bc0b738e77d1cf97869bbeeb6fe9d2 } from '@/components/DealInvoiceActions'
 import { default as default_774594a3f1618c3bfe6f21d657c2620b } from '@/components/InvoiceActions'
 import { default as default_ebf3f1adc4a1d9dd1313bb03135f4edd } from '@/components/SignatureActions'
@@ -14,10 +16,12 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "@/components/DocumentChecklist#default": default_26177c7925fd14a1888fe21172fb303f,
   "@/components/ApplicantRanking#default": default_081fb87e9b136ae417c729bbd2e87457,
   "@/components/ListingActions#default": default_6d8ace166fd045b424b6d5e1295f8d4a,
   "@/components/ComposeEmail#default": default_51acbfc6d1831a49438cd8d37c3ca579,
   "@/components/LeadActions#default": default_a15ec413ceb489bb20364fcc023d01f3,
+  "@/components/DealKyc#default": default_a5d2ee34f775a224abe55cc50cefeed7,
   "@/components/DealInvoiceActions#default": default_c2bc0b738e77d1cf97869bbeeb6fe9d2,
   "@/components/InvoiceActions#default": default_774594a3f1618c3bfe6f21d657c2620b,
   "@/components/SignatureActions#default": default_ebf3f1adc4a1d9dd1313bb03135f4edd,

@@ -33,6 +33,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
+| **Compliance** | AML (GwG) identification of buyer and seller with deal gating and 5-year retention; document checklists per listing type with weekly reminder tasks. |
 | **E-signature** | Brokerage agreements, seller mandates, introduction confirmations and reservations signed on screen, with withdrawal notice for consumers, audit trail and signed PDF. |
 | **Signs & references** | Window posters (A4/A3) with a QR code that counts scans and tags leads as *sign*; sold and let listings as references on the website. |
 | **Newsletter** | Double opt-in sign-up with consent proof, campaigns per language with listing cards, interest and language filters, test send, batch sending, one-click unsubscribe. |
@@ -214,6 +215,8 @@ Extra staff endpoints:
 | `POST /api/listings/:id/signature` | Prepare the seller mandate for the listing owner |
 | `POST /api/signature-requests/:id/send` / `cancel` | Send (or re-send) the signing link / withdraw the request |
 | `GET /api/signature-requests/:id/pdf` | Preview, or the signed PDF |
+| `GET /api/deals/:id/kyc` | AML identification status of buyer and seller; `POST` with `{ "role": "buyer\|seller" }` starts a check prefilled from the contact |
+| `GET /api/listings/:id/checklist?locale=de` | Document checklist for the listing (required / recommended, done, skipped) |
 | `POST /api/newsletters/:id/test` | Test e-mail; body `{ "to"?: "…", "locale"?: "en" }` (default: to yourself) |
 | `POST /api/newsletters/:id/send` | Send to all matching confirmed subscribers (in batches of 100) |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
@@ -357,6 +360,18 @@ Channels: a **Facebook page** (photo post) and an **Instagram business account**
 
 ---
 
+## AML checks (GwG) & document checklists
+
+**Identification under the Money Laundering Act.** Estate agents must identify both parties of a purchase (and of lettings from €10,000 monthly rent) before the contract is concluded. Each deal has an **AML** tab showing buyer and seller as *complete*, *incomplete* or *missing*, with a button that starts a check prefilled from the contact. A check (*Sales → AML checks*) records the person (name, date and place of birth, nationality, address), the ID document (type, number, authority, expiry, copy under Documents), how and when they were identified, sanctions-list check, PEP status and risk level. For companies it also records the register details, the beneficial owners and the transparency-register check. PEPs and high-risk cases need the source of funds (enhanced due diligence). The *Still missing* field shows what is left; the check becomes *complete* on its own.
+
+As long as *Settings → Compliance → Enforce AML identification* is on, a deal cannot be set to *notary*, *signed* or *completed* until both parties have a complete check. A *Suspicious transaction* flag reminds you to report to the FIU (goAML); the system does not report for you and never informs the customer.
+
+Records are kept until the end of the fifth year after the check (§ 8 GwG). They can't be deleted before then, and erasing a contact under GDPR keeps them together with the ID copies. The monthly GDPR job deletes them once the period is over.
+
+**Document checklists.** The *Images & files* tab of every listing shows the documents buyers, banks and notaries ask for, depending on the type: for a flat, e.g. the mandate, energy certificate, land register extract, declaration of division, floor plan, owners' meeting minutes and service-charge statement; for a house, the cadastral map, living-area calculation and building-encumbrance register; for land, the development plan. Documents linked to the listing tick off their type; items that don't apply can be switched off per listing. Every Monday the agent gets one task per listing listing what is still missing; the task is updated, and closed once everything is there (*Settings → Compliance*).
+
+---
+
 ## E-signature
 
 Contracts can be signed online without a third-party service. On a lead, *Prepare for signature* creates a draft from a template (brokerage agreement, introduction & commission confirmation, reservation, or your own text); on a listing, *Mandate for signature* does the same for the owner's brokerage mandate. The text is filled in with the contact, listing (price, buyer commission, mandate type and term) and agency data, in the contact's language, and you can edit it freely. Contacts without a company are treated as consumers: the statutory **withdrawal notice with the model withdrawal form** is attached, and the signer can ask you to start work before the withdrawal period ends (§ 356 (4) BGB).
@@ -419,10 +434,11 @@ They run in Payload's job queue (stored in Postgres):
 | `sendEmail` | All e-mails (retried if SMTP is down) |
 | `socialDraft` | Listing becomes active, gets cheaper, reserved, sold or let |
 | `socialPublish` | Every 5 minutes: posts scheduled social posts that are due |
+| `documentChecklist` | Mondays 07:30: one reminder task per listing with missing documents |
 | `signatureExpiry` | Daily 06:20: marks unsigned signature requests past their date as expired |
 | `newsletterBatch` | "Send to all": queues the next 100 newsletter e-mails, then the next batch |
 | `invoiceOverdue` | Daily 06:10: marks overdue invoices and creates a reminder task |
-| `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications and unconfirmed newsletter sign-ups) |
+| `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications, unconfirmed newsletter sign-ups and AML records past their retention period) |
 
 On a **long-running server** (Docker or a VPS) the queue runs every minute automatically.
 On **serverless** hosting (Vercel), set `JOBS_AUTORUN=false` and `CRON_SECRET`, and have a cron call

@@ -11,6 +11,7 @@ import * as migration_20261211_214239_social_posts from './20261211_214239_socia
 import * as migration_20261211_215109_newsletter from './20261211_215109_newsletter';
 import * as migration_20261211_215506_signs_references from './20261211_215506_signs_references';
 import * as migration_20261211_220130_e_signature from './20261211_220130_e_signature';
+import * as migration_20261211_220827_aml_checklists from './20261211_220827_aml_checklists';
 
 export const migrations = [
   {
@@ -76,6 +77,11 @@ export const migrations = [
   {
     up: migration_20261211_220130_e_signature.up,
     down: migration_20261211_220130_e_signature.down,
-    name: '20261211_220130_e_signature'
+    name: '20261211_220130_e_signature',
+  },
+  {
+    up: migration_20261211_220827_aml_checklists.up,
+    down: migration_20261211_220827_aml_checklists.down,
+    name: '20261211_220827_aml_checklists'
   },
 ];

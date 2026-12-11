@@ -8,6 +8,9 @@ import { purgeApplications } from '../services/applications'
 import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
 import { purgePendingSubscribers, runNewsletterBatch } from '../services/newsletter'
 import { runSignatureExpiry } from '../services/signatures'
+import { runChecklistReminders } from '../services/documentChecklist'
+import { purgeExpiredKyc } from '../services/kyc'
+import { DOCUMENT_TYPES } from '../collections/Documents'
 import { createSocialDraft, runScheduledSocialPosts, type SocialKind } from '../services/social'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
@@ -187,11 +190,13 @@ export const jobs: JobsConfig = {
         { name: 'anonymised', type: 'number' },
         { name: 'applicationsDeleted', type: 'number' },
         { name: 'pendingSubscribersDeleted', type: 'number' },
+        { name: 'kycDeleted', type: 'number' },
       ],
       handler: async ({ req }) => {
         const { deleted } = await purgeApplications(req)
         const nl = await purgePendingSubscribers(req)
-        return { output: { ...(await runRetention(req)), applicationsDeleted: deleted, pendingSubscribersDeleted: nl.deleted } }
+        const kyc = await purgeExpiredKyc(req)
+        return { output: { ...(await runRetention(req)), applicationsDeleted: deleted, pendingSubscribersDeleted: nl.deleted, kycDeleted: kyc.deleted } }
       },
     },
     {
@@ -212,6 +217,17 @@ export const jobs: JobsConfig = {
       schedule: [{ cron: '0 20 6 * * *', queue: 'default' }],
       outputSchema: [{ name: 'expired', type: 'number' }],
       handler: async ({ req }) => ({ output: await runSignatureExpiry(req) }),
+    },
+    {
+      slug: 'documentChecklist',
+      label: 'Reminder tasks for missing listing documents',
+      // Mondays 07:30
+      schedule: [{ cron: '0 30 7 * * 1', queue: 'default' }],
+      outputSchema: [
+        { name: 'tasks', type: 'number' },
+        { name: 'updated', type: 'number' },
+      ],
+      handler: async ({ req }) => ({ output: await runChecklistReminders(req, (t) => DOCUMENT_TYPES.find((o) => o.value === t)?.label.de ?? t) }),
     },
     {
       slug: 'ownerReports',

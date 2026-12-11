@@ -83,6 +83,7 @@ export interface Config {
     deals: Deal;
     invoices: Invoice;
     'signature-requests': SignatureRequest;
+    'kyc-checks': KycCheck;
     'social-posts': SocialPost;
     newsletters: Newsletter;
     'newsletter-subscribers': NewsletterSubscriber;
@@ -118,6 +119,7 @@ export interface Config {
       bookings: 'viewings';
     };
     deals: {
+      kycChecks: 'kyc-checks';
       invoices: 'invoices';
     };
   };
@@ -138,6 +140,7 @@ export interface Config {
     deals: DealsSelect<false> | DealsSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
     'signature-requests': SignatureRequestsSelect<false> | SignatureRequestsSelect<true>;
+    'kyc-checks': KycChecksSelect<false> | KycChecksSelect<true>;
     'social-posts': SocialPostsSelect<false> | SocialPostsSelect<true>;
     newsletters: NewslettersSelect<false> | NewslettersSelect<true>;
     'newsletter-subscribers': NewsletterSubscribersSelect<false> | NewsletterSubscribersSelect<true>;
@@ -183,6 +186,7 @@ export interface Config {
       gdprRetention: TaskGdprRetention;
       invoiceOverdue: TaskInvoiceOverdue;
       signatureExpiry: TaskSignatureExpiry;
+      documentChecklist: TaskDocumentChecklist;
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
       viewingReminders: TaskViewingReminders;
@@ -368,6 +372,34 @@ export interface Listing {
     totalDocs?: number;
   };
   /**
+   * These checklist items do not apply to this listing.
+   */
+  checklistSkip?:
+    | (
+        | 'contract'
+        | 'landRegister'
+        | 'energyCertificate'
+        | 'floorPlan'
+        | 'declarationOfDivision'
+        | 'protocol'
+        | 'identity'
+        | 'incomeProof'
+        | 'creditReport'
+        | 'rentClearance'
+        | 'financingProof'
+        | 'siteMap'
+        | 'livingAreaCalculation'
+        | 'buildingPermit'
+        | 'encumbranceRegister'
+        | 'developmentPlan'
+        | 'economicPlan'
+        | 'operatingCosts'
+        | 'buildingInsurance'
+        | 'leaseAgreement'
+        | 'other'
+      )[]
+    | null;
+  /**
    * Generated from the title automatically.
    */
   slug?: string | null;
@@ -499,6 +531,15 @@ export interface Document {
         | 'creditReport'
         | 'rentClearance'
         | 'financingProof'
+        | 'siteMap'
+        | 'livingAreaCalculation'
+        | 'buildingPermit'
+        | 'encumbranceRegister'
+        | 'developmentPlan'
+        | 'economicPlan'
+        | 'operatingCosts'
+        | 'buildingInsurance'
+        | 'leaseAgreement'
         | 'other'
       )
     | null;
@@ -1146,6 +1187,11 @@ export interface Deal {
       }[]
     | null;
   cancelReason?: string | null;
+  kycChecks?: {
+    docs?: (number | KycCheck)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   commission?: {
     basis?: string | null;
     buyerIsConsumer?: boolean | null;
@@ -1169,6 +1215,77 @@ export interface Deal {
   marketingType?: ('sale' | 'rent') | null;
   agent?: (number | null) | User;
   completedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Identification under the German Money Laundering Act: both parties of a purchase (lettings from €10,000/month), before the notary appointment.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "kyc-checks".
+ */
+export interface KycCheck {
+  id: number;
+  title?: string | null;
+  contact: number | Contact;
+  deal?: (number | null) | Deal;
+  role?: ('buyer' | 'seller' | 'tenant' | 'landlord') | null;
+  personType?: ('natural' | 'legal') | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  birthDate?: string | null;
+  birthPlace?: string | null;
+  nationality?: string | null;
+  address?: {
+    street?: string | null;
+    postalCode?: string | null;
+    city?: string | null;
+    country?: string | null;
+  };
+  idType?: ('idCard' | 'passport' | 'residencePermit' | 'other') | null;
+  idNumber?: string | null;
+  idAuthority?: string | null;
+  idValidUntil?: string | null;
+  method?: ('inPerson' | 'videoIdent' | 'eId' | 'notary') | null;
+  identifiedAt?: string | null;
+  identifiedBy?: (number | null) | User;
+  /**
+   * A copy is allowed and recommended (§ 8 (2) GwG).
+   */
+  idCopy?: (number | Document)[] | null;
+  companyName?: string | null;
+  legalForm?: string | null;
+  registerNumber?: string | null;
+  beneficialOwners?:
+    | {
+        name?: string | null;
+        birthDate?: string | null;
+        share?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  transparencyRegisterChecked?: boolean | null;
+  sanctionsChecked?: boolean | null;
+  pep?: boolean | null;
+  pepDetails?: string | null;
+  riskLevel?: ('low' | 'normal' | 'high') | null;
+  /**
+   * Required for PEPs and high risk.
+   */
+  sourceOfFunds?: string | null;
+  notes?: string | null;
+  /**
+   * Report to the FIU (goAML) without delay – do not tell the customer (§ 47 GwG).
+   */
+  suspicious?: boolean | null;
+  reportedToFiuAt?: string | null;
+  /**
+   * Set automatically; "rejected" by hand.
+   */
+  status?: ('open' | 'complete' | 'rejected') | null;
+  missing?: string | null;
+  completedAt?: string | null;
+  retainUntil?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1483,6 +1600,7 @@ export interface PayloadJob {
           | 'gdprRetention'
           | 'invoiceOverdue'
           | 'signatureExpiry'
+          | 'documentChecklist'
           | 'ownerReports'
           | 'calendarImport'
           | 'viewingReminders'
@@ -1532,6 +1650,7 @@ export interface PayloadJob {
         | 'gdprRetention'
         | 'invoiceOverdue'
         | 'signatureExpiry'
+        | 'documentChecklist'
         | 'ownerReports'
         | 'calendarImport'
         | 'viewingReminders'
@@ -1623,6 +1742,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'signature-requests';
         value: number | SignatureRequest;
+      } | null)
+    | ({
+        relationTo: 'kyc-checks';
+        value: number | KycCheck;
       } | null)
     | ({
         relationTo: 'social-posts';
@@ -1791,6 +1914,7 @@ export interface ListingsSelect<T extends boolean = true> {
   virtualTourUrl?: T;
   videoUrl?: T;
   documents?: T;
+  checklistSkip?: T;
   slug?: T;
   metaTitle?: T;
   metaDescription?: T;
@@ -2197,6 +2321,7 @@ export interface DealsSelect<T extends boolean = true> {
         id?: T;
       };
   cancelReason?: T;
+  kycChecks?: T;
   commission?:
     | T
     | {
@@ -2312,6 +2437,64 @@ export interface SignatureRequestsSelect<T extends boolean = true> {
         id?: T;
       };
   token?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "kyc-checks_select".
+ */
+export interface KycChecksSelect<T extends boolean = true> {
+  title?: T;
+  contact?: T;
+  deal?: T;
+  role?: T;
+  personType?: T;
+  firstName?: T;
+  lastName?: T;
+  birthDate?: T;
+  birthPlace?: T;
+  nationality?: T;
+  address?:
+    | T
+    | {
+        street?: T;
+        postalCode?: T;
+        city?: T;
+        country?: T;
+      };
+  idType?: T;
+  idNumber?: T;
+  idAuthority?: T;
+  idValidUntil?: T;
+  method?: T;
+  identifiedAt?: T;
+  identifiedBy?: T;
+  idCopy?: T;
+  companyName?: T;
+  legalForm?: T;
+  registerNumber?: T;
+  beneficialOwners?:
+    | T
+    | {
+        name?: T;
+        birthDate?: T;
+        share?: T;
+        id?: T;
+      };
+  transparencyRegisterChecked?: T;
+  sanctionsChecked?: T;
+  pep?: T;
+  pepDetails?: T;
+  riskLevel?: T;
+  sourceOfFunds?: T;
+  notes?: T;
+  suspicious?: T;
+  reportedToFiuAt?: T;
+  status?: T;
+  missing?: T;
+  completedAt?: T;
+  retainUntil?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2691,6 +2874,14 @@ export interface AgencySetting {
   emailSignature?: string | null;
   defaultBuyerCommission?: string | null;
   /**
+   * Deals can only be set to "notary", "signed" or "completed" when buyer and seller are fully identified.
+   */
+  amlEnforce?: boolean | null;
+  /**
+   * Weekly (Monday), one task per listing for its agent.
+   */
+  checklistReminders?: boolean | null;
+  /**
    * RE → RE-2027-0001
    */
   invoicePrefix?: string | null;
@@ -2765,6 +2956,8 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   listingUrlPattern?: T;
   emailSignature?: T;
   defaultBuyerCommission?: T;
+  amlEnforce?: T;
+  checklistReminders?: T;
   invoicePrefix?: T;
   paymentTermDays?: T;
   taxNumber?: T;
@@ -2949,6 +3142,7 @@ export interface TaskGdprRetention {
     anonymised?: number | null;
     applicationsDeleted?: number | null;
     pendingSubscribersDeleted?: number | null;
+    kycDeleted?: number | null;
   };
 }
 /**
@@ -2970,6 +3164,17 @@ export interface TaskSignatureExpiry {
   input?: unknown;
   output: {
     expired?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDocumentChecklist".
+ */
+export interface TaskDocumentChecklist {
+  input?: unknown;
+  output: {
+    tasks?: number | null;
+    updated?: number | null;
   };
 }
 /**

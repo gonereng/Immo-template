@@ -1,5 +1,7 @@
 import { listingQrEndpoint, listingSignEndpoint } from '../endpoints/signs'
 import { listingSignatureEndpoint } from '../endpoints/signatures'
+import { listingChecklistEndpoint } from '../endpoints/checklist'
+import { DOCUMENT_TYPES } from './Documents'
 import type { CollectionConfig, Field, Where } from 'payload'
 import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
@@ -28,7 +30,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint, listingSignatureEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint, listingSignatureEndpoint, listingChecklistEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -443,6 +445,16 @@ export const Listings: CollectionConfig = {
               label: L('Interne Dokumente', 'Internal documents'),
               access: { read: staffField },
             } as Field,
+            { name: 'documentChecklist', type: 'ui', admin: { components: { Field: '@/components/DocumentChecklist' } } },
+            {
+              name: 'checklistSkip',
+              type: 'select',
+              hasMany: true,
+              options: DOCUMENT_TYPES,
+              label: L('Nicht benötigte Unterlagen', 'Documents not needed'),
+              access: { read: staffField },
+              admin: { description: L('Diese Punkte der Checkliste entfallen für dieses Objekt.', 'These checklist items do not apply to this listing.') },
+            },
           ],
         },
         {
