@@ -16,6 +16,7 @@ import { Leads } from './collections/Leads'
 import { Listings } from './collections/Listings'
 import { ListingStats } from './collections/ListingStats'
 import { CalendarBusy } from './collections/CalendarBusy'
+import { ViewingSlots } from './collections/ViewingSlots'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
 import { Portals } from './collections/Portals'
@@ -26,6 +27,7 @@ import { Viewings } from './collections/Viewings'
 import { publicEndpoints } from './endpoints/public'
 import { rootStaffEndpoints } from './endpoints/staff'
 import { calendarEndpoints } from './endpoints/calendar'
+import { bookingPublicEndpoints } from './endpoints/booking'
 import { AgencySettings } from './globals/AgencySettings'
 import { CONTENT_LOCALES, DEFAULT_LOCALE } from './i18n/config'
 import { jobs } from './jobs'
@@ -71,6 +73,7 @@ export default buildConfig({
     Leads,
     Contacts,
     Viewings,
+    ViewingSlots,
     CalendarBusy,
     Tasks,
     SearchProfiles,
@@ -82,7 +85,7 @@ export default buildConfig({
     Users,
   ],
   globals: [AgencySettings],
-  endpoints: [...publicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
+  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
   cors: [serverURL, ...frontendOrigins],
   csrf: [serverURL, ...frontendOrigins],
   editor: lexicalEditor(),

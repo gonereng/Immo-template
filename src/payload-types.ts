@@ -72,6 +72,7 @@ export interface Config {
     leads: Lead;
     contacts: Contact;
     viewings: Viewing;
+    'viewing-slots': ViewingSlot;
     'calendar-busy': CalendarBusy;
     tasks: Task;
     'search-profiles': SearchProfile;
@@ -100,6 +101,9 @@ export interface Config {
       ownedListings: 'listings';
       searchProfiles: 'search-profiles';
     };
+    'viewing-slots': {
+      bookings: 'viewings';
+    };
   };
   collectionsSelect: {
     listings: ListingsSelect<false> | ListingsSelect<true>;
@@ -107,6 +111,7 @@ export interface Config {
     leads: LeadsSelect<false> | LeadsSelect<true>;
     contacts: ContactsSelect<false> | ContactsSelect<true>;
     viewings: ViewingsSelect<false> | ViewingsSelect<true>;
+    'viewing-slots': ViewingSlotsSelect<false> | ViewingSlotsSelect<true>;
     'calendar-busy': CalendarBusySelect<false> | CalendarBusySelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
     'search-profiles': SearchProfilesSelect<false> | SearchProfilesSelect<true>;
@@ -148,6 +153,7 @@ export interface Config {
       gdprRetention: TaskGdprRetention;
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
+      viewingReminders: TaskViewingReminders;
       inline: {
         input: unknown;
         output: unknown;
@@ -366,6 +372,10 @@ export interface Listing {
    * Synced automatically while status is active/reserved.
    */
   publishTo?: (number | Portal)[] | null;
+  /**
+   * Prospects book free slots themselves on the website.
+   */
+  onlineBooking?: boolean | null;
   featured?: boolean | null;
   publishedAt?: string | null;
   portalStatus?: {
@@ -796,8 +806,33 @@ export interface Viewing {
   };
   status: 'scheduled' | 'confirmed' | 'done' | 'cancelled' | 'noShow';
   agent?: (number | null) | User;
+  slot?: (number | null) | ViewingSlot;
+  bookedOnline?: boolean | null;
+  reminderSentAt?: string | null;
+  cancelToken?: string | null;
   ignoreConflicts?: boolean | null;
   sendConfirmation?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "viewing-slots".
+ */
+export interface ViewingSlot {
+  id: number;
+  label?: string | null;
+  listing: number | Listing;
+  start: string;
+  end?: string | null;
+  capacity?: number | null;
+  agent?: (number | null) | User;
+  meetingPoint?: string | null;
+  bookings?: {
+    docs?: (number | Viewing)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -911,7 +946,8 @@ export interface PayloadJob {
           | 'sendEmail'
           | 'gdprRetention'
           | 'ownerReports'
-          | 'calendarImport';
+          | 'calendarImport'
+          | 'viewingReminders';
         taskID: string;
         input?:
           | {
@@ -954,6 +990,7 @@ export interface PayloadJob {
         | 'gdprRetention'
         | 'ownerReports'
         | 'calendarImport'
+        | 'viewingReminders'
       )
     | null;
   queue?: string | null;
@@ -997,6 +1034,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'viewings';
         value: number | Viewing;
+      } | null)
+    | ({
+        relationTo: 'viewing-slots';
+        value: number | ViewingSlot;
       } | null)
     | ({
         relationTo: 'calendar-busy';
@@ -1188,6 +1229,7 @@ export interface ListingsSelect<T extends boolean = true> {
   referenceNumber?: T;
   agent?: T;
   publishTo?: T;
+  onlineBooking?: T;
   featured?: T;
   publishedAt?: T;
   portalStatus?: T;
@@ -1297,8 +1339,28 @@ export interface ViewingsSelect<T extends boolean = true> {
       };
   status?: T;
   agent?: T;
+  slot?: T;
+  bookedOnline?: T;
+  reminderSentAt?: T;
+  cancelToken?: T;
   ignoreConflicts?: T;
   sendConfirmation?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "viewing-slots_select".
+ */
+export interface ViewingSlotsSelect<T extends boolean = true> {
+  label?: T;
+  listing?: T;
+  start?: T;
+  end?: T;
+  capacity?: T;
+  agent?: T;
+  meetingPoint?: T;
+  bookings?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1840,6 +1902,17 @@ export interface TaskCalendarImport {
       | number
       | boolean
       | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskViewingReminders".
+ */
+export interface TaskViewingReminders {
+  input?: unknown;
+  output: {
+    emails?: number | null;
+    sms?: number | null;
   };
 }
 /**

@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import type { CollectionConfig } from 'payload'
 import { assignedOrUnassigned, deleteAdminOnly, staff } from '../access/roles'
 import { L, opts } from '../i18n/config'
@@ -29,6 +30,7 @@ export const Viewings: CollectionConfig = {
   hooks: {
     beforeChange: [
       async ({ data, req, originalDoc, context }) => {
+        if (!originalDoc?.cancelToken && !data.cancelToken) data.cancelToken = crypto.randomBytes(18).toString('base64url')
         if (data.start && !data.end) data.end = new Date(new Date(data.start).getTime() + 45 * 60_000).toISOString()
         const [listing, contact] = await Promise.all([
           data.listing ? req.payload.findByID({ collection: 'listings', id: relId(data.listing)!, depth: 0, overrideAccess: true, req }) : null,
@@ -157,6 +159,28 @@ export const Viewings: CollectionConfig = {
       admin: { position: 'sidebar' },
     },
     { name: 'agent', type: 'relationship', relationTo: 'users', label: L('Makler', 'Agent'), admin: { position: 'sidebar' } },
+    {
+      name: 'slot',
+      type: 'relationship',
+      relationTo: 'viewing-slots',
+      index: true,
+      label: L('Gebuchter Termin', 'Booked slot'),
+      admin: { position: 'sidebar', readOnly: true, condition: (data) => Boolean(data?.slot) },
+    },
+    {
+      name: 'bookedOnline',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Online gebucht', 'Booked online'),
+      admin: { position: 'sidebar', readOnly: true },
+    },
+    {
+      name: 'reminderSentAt',
+      type: 'date',
+      label: L('Erinnerung gesendet', 'Reminder sent'),
+      admin: { position: 'sidebar', readOnly: true, date: { pickerAppearance: 'dayAndTime' } },
+    },
+    { name: 'cancelToken', type: 'text', index: true, admin: { hidden: true } },
     {
       name: 'ignoreConflicts',
       type: 'checkbox',

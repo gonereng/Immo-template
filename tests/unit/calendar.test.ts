@@ -75,3 +75,15 @@ describe('external calendar import', () => {
     expect(ics).toContain('X-WR-CALNAME:Immo')
   })
 })
+
+describe('phone numbers for SMS', async () => {
+  const { toE164, isLikelyMobile } = await import('../../src/services/sms')
+  it('normalises German numbers', () => {
+    expect(toE164('0171 / 123 45 67')).toBe('+491711234567')
+    expect(toE164('0049 171 1234567')).toBe('+491711234567')
+    expect(toE164('+43 664 1234567')).toBe('+436641234567')
+    expect(toE164('12')).toBeNull()
+    expect(isLikelyMobile('+491711234567')).toBe(true)
+    expect(isLikelyMobile('+4930123456')).toBe(false)
+  })
+})

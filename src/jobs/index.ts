@@ -3,6 +3,7 @@ import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
+import { runViewingReminders } from '../services/booking'
 import { runMatchingForListing, runMatchingForProfile } from '../services/matching'
 import { syncListingToPortal, type PortalSyncInput } from '../services/portalSync'
 import type { QueuedEmail } from '../services/email'
@@ -109,6 +110,16 @@ export const jobs: JobsConfig = {
         { name: 'errors', type: 'json' },
       ],
       handler: async ({ req }) => ({ output: await importAllExternalCalendars(req) }),
+    },
+    {
+      slug: 'viewingReminders',
+      label: 'Viewing reminders (e-mail + SMS)',
+      schedule: [{ cron: '0 */15 * * * *', queue: 'default' }],
+      outputSchema: [
+        { name: 'emails', type: 'number' },
+        { name: 'sms', type: 'number' },
+      ],
+      handler: async ({ req }) => ({ output: await runViewingReminders(req) }),
     },
   ],
 }

@@ -3,6 +3,7 @@ import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { slugify } from '../lib/slug'
 import { ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
+import { generateSlotsEndpoint } from '../endpoints/booking'
 import { exposeEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
 export { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES }
@@ -23,7 +24,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -610,6 +611,16 @@ export const Listings: CollectionConfig = {
           'Bei aktivem/reserviertem Status wird automatisch synchronisiert.',
           'Synced automatically while status is active/reserved.',
         ),
+      },
+    },
+    {
+      name: 'onlineBooking',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Online-Terminbuchung', 'Online viewing booking'),
+      admin: {
+        position: 'sidebar',
+        description: L('Interessenten buchen freie Termine selbst auf der Website.', 'Prospects book free slots themselves on the website.'),
       },
     },
     { name: 'featured', type: 'checkbox', defaultValue: false, label: L('Hervorheben (Startseite)', 'Featured (home page)'), admin: { position: 'sidebar' } },

@@ -202,13 +202,19 @@ const enquirySchema = contactSchema.extend({
   source: z.string().max(50).optional(),
 })
 
+/** Online viewing booking (see endpoints/booking.ts) */
+export const bookingSchema = contactSchema.extend({
+  slot: z.number().int().positive(),
+  message: z.string().max(2000).optional(),
+})
+
 async function readBody(req: PayloadRequest): Promise<unknown> {
   await addDataAndFileToRequest(req)
   return req.data ?? {}
 }
 
 /** Find a contact by e-mail or create it; update consent. */
-async function upsertContact(req: PayloadRequest, input: Omit<z.infer<typeof contactSchema>, 'marketingOptIn'> & { marketingOptIn?: boolean }, types: string[]) {
+export async function upsertContact(req: PayloadRequest, input: Omit<z.infer<typeof contactSchema>, 'marketingOptIn'> & { marketingOptIn?: boolean }, types: string[]) {
   const { payload } = req
   const locale = resolveLocale(input.locale)
   let firstName = input.firstName

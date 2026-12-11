@@ -2,6 +2,7 @@ import * as migration_20261211_204556_initial from './20261211_204556_initial';
 import * as migration_20261211_205524_translation_status from './20261211_205524_translation_status';
 import * as migration_20261211_205919_owner_reports from './20261211_205919_owner_reports';
 import * as migration_20261211_210216_calendar_sync from './20261211_210216_calendar_sync';
+import * as migration_20261211_210722_online_booking from './20261211_210722_online_booking';
 
 export const migrations = [
   {
@@ -22,6 +23,11 @@ export const migrations = [
   {
     up: migration_20261211_210216_calendar_sync.up,
     down: migration_20261211_210216_calendar_sync.down,
-    name: '20261211_210216_calendar_sync'
+    name: '20261211_210216_calendar_sync',
+  },
+  {
+    up: migration_20261211_210722_online_booking.up,
+    down: migration_20261211_210722_online_booking.down,
+    name: '20261211_210722_online_booking'
   },
 ];

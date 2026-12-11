@@ -72,7 +72,10 @@ export async function sendLeadAcknowledgement(req: PayloadRequest, lead: Lead) {
   await queueEmail(req, { to: contact.email, subject: t(locale, 'mail.leadAck.subject', { listing: listingPart }), html, text })
 }
 
-export async function sendViewingEmail(req: PayloadRequest, viewing: Viewing, kind: 'confirmed' | 'cancelled') {
+export const viewingCancelUrl = (viewing: Viewing, locale: string) =>
+  viewing.cancelToken ? `${process.env.PAYLOAD_PUBLIC_SERVER_URL || ''}/api/public/bookings/cancel?token=${viewing.cancelToken}&locale=${locale}` : null
+
+export async function sendViewingEmail(req: PayloadRequest, viewing: Viewing, kind: 'confirmed' | 'cancelled' | 'reminder') {
   const contact = await load<Contact>(req, 'contacts', viewing.contact)
   if (!contact?.email) return
   const locale = resolveLocale(contact.preferredLanguage ?? DEFAULT_LOCALE)
@@ -96,17 +99,22 @@ export async function sendViewingEmail(req: PayloadRequest, viewing: Viewing, ki
     status: kind === 'cancelled' ? 'CANCELLED' : 'CONFIRMED',
   })
   const isCancel = kind === 'cancelled'
+  const cancelUrl = !isCancel && new Date(viewing.start) > new Date() ? viewingCancelUrl(viewing, locale) : null
+  const bodyKey = isCancel ? 'mail.viewing.cancelled.body' : kind === 'reminder' ? 'mail.viewing.reminder.body' : 'mail.viewing.body'
+  const subjectKey = isCancel ? 'mail.viewing.cancelled.subject' : kind === 'reminder' ? 'mail.viewing.reminder.subject' : 'mail.viewing.subject'
   const { html, text } = await renderEmail(req.payload, locale, {
     name: [contact.firstName, contact.lastName].filter(Boolean).join(' ') || null,
+    button: cancelUrl ? { label: t(locale, 'mail.viewing.cancelButton'), url: cancelUrl } : undefined,
     paragraphs: [
-      t(locale, isCancel ? 'mail.viewing.cancelled.body' : 'mail.viewing.body', { listing: title, date }),
+      t(locale, bodyKey, { listing: title, date }),
       location && !isCancel ? `${locale === 'de' ? 'Treffpunkt' : 'Meeting point'}: ${location}` : '',
       agent && !isCancel ? `${locale === 'de' ? 'Ihr Ansprechpartner' : 'Your contact'}: ${[agent.firstName, agent.lastName].filter(Boolean).join(' ')} ${agent.mobile ?? agent.phone ?? ''}` : '',
+      cancelUrl ? t(locale, 'mail.viewing.cancelHint') : '',
     ].filter(Boolean),
   })
   await queueEmail(req, {
     to: contact.email,
-    subject: t(locale, isCancel ? 'mail.viewing.cancelled.subject' : 'mail.viewing.subject', { listing: title }),
+    subject: t(locale, subjectKey, { listing: title }),
     html,
     text,
     replyTo: agent?.email,

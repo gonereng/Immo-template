@@ -15,7 +15,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -290,5 +290,64 @@ describe('calendar', () => {
     const ics = await buildUserFeed(req, reset)
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(3)
     expect(ics).toContain('LOCATION:Hauptstr.')
+  })
+})
+
+describe('online booking', () => {
+  it('generates slots in local time, books, blocks overbooking, cancels by token and sends reminders', async () => {
+    const { generateSlots, publicSlots, bookSlot, cancelByToken, runViewingReminders, zonedDate } = await import('../../src/services/booking')
+    expect(zonedDate('2027-01-05', '10:00').toISOString()).toBe('2027-01-05T09:00:00.000Z')
+    expect(zonedDate('2027-07-05', '10:00').toISOString()).toBe('2027-07-05T08:00:00.000Z')
+
+    const req = await createLocalReq({ user: admin as any }, payload)
+    const agent = (await payload.create({ collection: 'users', data: { email: 'book@test.dev', password: 'pw123456', role: 'agent' } })) as User
+    const l = await payload.create({ collection: 'listings', data: { ...baseListing(), status: 'active', agent: agent.id, onlineBooking: true }, context: { skipSync: true, skipMatching: true } })
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+    // the agent is busy 11:00–11:30 local time
+    await payload.create({ collection: 'calendar-busy', data: { user: agent.id, start: zonedDate(day, '11:00').toISOString(), end: zonedDate(day, '11:30').toISOString(), source: 'Outlook' } })
+    const gen = await generateSlots(req, l.id, { days: [day], from: '10:00', to: '12:00', duration: 30 })
+    expect(gen.created).toHaveLength(3)
+    expect(gen.skipped).toHaveLength(1)
+    // running it again doesn't duplicate
+    expect((await generateSlots(req, l.id, { days: [day], from: '10:00', to: '12:00', duration: 30 })).created).toHaveLength(0)
+
+    const listing = (await payload.findByID({ collection: 'listings', id: l.id })) as any
+    const free = await publicSlots(req, listing)
+    expect(free).toHaveLength(3)
+
+    const c1 = await payload.create({ collection: 'contacts', data: { lastName: 'One', email: 'one@test.dev', mobile: '0171 1234567' } as any })
+    const c2 = await payload.create({ collection: 'contacts', data: { lastName: 'Two', email: 'two@test.dev' } as any })
+    const v = await bookSlot(req, free[0].id, c1, { message: 'Hallo' })
+    expect(v.status).toBe('confirmed')
+    expect(v.bookedOnline).toBe(true)
+    await expect(bookSlot(req, free[0].id, c2)).rejects.toThrow(/fully booked/)
+    expect(await publicSlots(req, listing)).toHaveLength(2)
+    // the agent can't be double booked by hand either
+    const clash = await payload.create({ collection: 'viewings', data: { listing: l.id, contact: c2.id, agent: agent.id, start: free[0].start, sendConfirmation: false } as any }).then(
+      () => 'saved',
+      () => 'blocked',
+    )
+    expect(clash).toBe('blocked')
+
+    // reminder: pretend it was booked a day ago and starts within 24 h
+    await payload.update({
+      collection: 'viewings',
+      id: v.id,
+      data: { start: new Date(Date.now() + 20 * 3_600_000).toISOString(), end: new Date(Date.now() + 20.5 * 3_600_000).toISOString(), ignoreConflicts: true },
+    })
+    await payload.db.updateOne({ collection: 'viewings', id: v.id, data: { createdAt: new Date(Date.now() - 86_400_000).toISOString() } })
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    const sent = await runViewingReminders(req)
+    expect(sent).toEqual({ emails: 1, sms: 1 })
+    const mails = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).docs.map((j: any) => j.input)
+    const reminder = mails.find((m: any) => m.to === 'one@test.dev')
+    expect(reminder.subject).toMatch(/Erinnerung/)
+    expect(reminder.html).toContain('/api/public/bookings/cancel?token=')
+    expect((await runViewingReminders(req)).emails).toBe(0)
+
+    const token = ((await payload.findByID({ collection: 'viewings', id: v.id, showHiddenFields: true })) as any).cancelToken
+    expect((await cancelByToken(req, token)).ok).toBe(true)
+    expect((await cancelByToken(req, token)).ok).toBe(false)
+    expect(await publicSlots(req, listing)).toHaveLength(3)
   })
 })

@@ -231,6 +231,24 @@ Count a view from the Astro listing page:
 
 ---
 
+## Online viewing booking & reminders
+
+1. Tick **Online viewing booking** on a listing.
+2. Add bookable times with **Add booking slots** in the sidebar (date, from, to, minutes per slot, places). Times that clash with the agent's viewings or external calendars are skipped. One place is a private viewing; more places make a group viewing. Slots are also editable under *CRM → Bookable slots*.
+3. The website lists free slots and books them. Each booking creates a contact (with consent), a lead in the *viewing* stage and a confirmed viewing. The prospect gets the confirmation with a calendar file and a **cancel link**; the agent gets an e-mail.
+4. About 24 hours before the viewing, prospects get a **reminder e-mail and an SMS** (mobile numbers only). Viewings booked less than 6 hours earlier are skipped, because the confirmation is still fresh.
+
+| Method & path | |
+|---|---|
+| `GET /api/public/listings/:slug/slots` | Free slots: `{ id, start, end, free, openHouse }` (at least `BOOKING_MIN_LEAD_HOURS` ahead, default 12) |
+| `POST /api/public/bookings` | `{ slot, firstName, lastName, email, phone, consent: true, message?, locale? }` |
+| `GET/POST /api/public/bookings/cancel?token=` | Cancel page linked from the e-mails (also accepts JSON `{ token }`) |
+| `POST /api/listings/:id/booking-slots` | Create slots (staff): `{ days: ["2027-01-05"], from: "10:00", to: "13:00", duration: 30, gap: 0, capacity: 1 }` |
+
+**SMS providers** (`SMS_PROVIDER`): `twilio` (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`), `seven` (seven.io, a German provider: `SEVEN_API_KEY`), or `test` (default; only writes the SMS to the log). `SMS_FROM` sets the sender. `SMS_REMINDERS=false` turns SMS reminders off.
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
