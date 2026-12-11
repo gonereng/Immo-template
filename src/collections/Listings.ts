@@ -74,6 +74,14 @@ export const Listings: CollectionConfig = {
         if (isPublicDoc(data.status) && !originalDoc?.publishedAt && !data.publishedAt) {
           data.publishedAt = new Date().toISOString()
         }
+        // price history (for price-reduction statistics and the price-drop social post)
+        const priceOf = (d: typeof data | undefined) => (d?.marketingType === 'rent' ? d?.prices?.coldRent : d?.prices?.purchasePrice) ?? null
+        const newPrice = priceOf({ ...originalDoc, ...data, prices: { ...originalDoc?.prices, ...data.prices } })
+        const oldPrice = priceOf(originalDoc)
+        const history = (data.prices?.priceHistory ?? originalDoc?.prices?.priceHistory ?? []) as { date: string; price: number }[]
+        if (newPrice && newPrice !== oldPrice && history.at(-1)?.price !== newPrice) {
+          data.prices = { ...originalDoc?.prices, ...data.prices, priceHistory: [...history, { date: new Date().toISOString(), price: newPrice }] }
+        }
         // closing date for references and time-to-sale statistics
         if ((data.status === 'sold' || data.status === 'rented') && originalDoc?.status !== data.status && !data.closedAt) {
           data.closedAt = new Date().toISOString()
@@ -249,6 +257,22 @@ export const Listings: CollectionConfig = {
                   ],
                 },
                 { name: 'priceOnRequest', type: 'checkbox', defaultValue: false, label: L('Preis auf Anfrage', 'Price on request') },
+                {
+                  name: 'priceHistory',
+                  type: 'array',
+                  label: L('Preisverlauf', 'Price history'),
+                  access: { read: staffField },
+                  admin: { readOnly: true, initCollapsed: true, description: L('Wird bei jeder Preisänderung ergänzt.', 'Added on every price change.') },
+                  fields: [
+                    {
+                      type: 'row',
+                      fields: [
+                        { name: 'date', type: 'date', required: true, label: L('Datum', 'Date') },
+                        { name: 'price', type: 'number', required: true, label: L('Preis', 'Price') },
+                      ],
+                    },
+                  ],
+                },
                 {
                   name: 'buyerCommission',
                   type: 'text',

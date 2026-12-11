@@ -9,6 +9,7 @@ import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
 import { purgePendingSubscribers, runNewsletterBatch } from '../services/newsletter'
 import { runSignatureExpiry } from '../services/signatures'
 import { runChecklistReminders } from '../services/documentChecklist'
+import { runPortalStats } from '../services/portalStats'
 import { purgeExpiredKyc } from '../services/kyc'
 import { DOCUMENT_TYPES } from '../collections/Documents'
 import { createSocialDraft, runScheduledSocialPosts, type SocialKind } from '../services/social'
@@ -228,6 +229,17 @@ export const jobs: JobsConfig = {
         { name: 'updated', type: 'number' },
       ],
       handler: async ({ req }) => ({ output: await runChecklistReminders(req, (t) => DOCUMENT_TYPES.find((o) => o.value === t)?.label.de ?? t) }),
+    },
+    {
+      slug: 'portalStats',
+      label: 'Fetch portal statistics',
+      // daily 05:40
+      schedule: [{ cron: '0 40 5 * * *', queue: 'default' }],
+      outputSchema: [
+        { name: 'rows', type: 'number' },
+        { name: 'failed', type: 'number' },
+      ],
+      handler: async ({ req }) => ({ output: await runPortalStats(req) }),
     },
     {
       slug: 'ownerReports',

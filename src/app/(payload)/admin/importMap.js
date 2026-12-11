@@ -1,6 +1,7 @@
 import { default as default_26177c7925fd14a1888fe21172fb303f } from '@/components/DocumentChecklist'
 import { default as default_081fb87e9b136ae417c729bbd2e87457 } from '@/components/ApplicantRanking'
 import { default as default_6d8ace166fd045b424b6d5e1295f8d4a } from '@/components/ListingActions'
+import { default as default_c4869bb403bde34d8ec071f8d444d15c } from '@/components/StatsImport'
 import { default as default_51acbfc6d1831a49438cd8d37c3ca579 } from '@/components/ComposeEmail'
 import { default as default_a15ec413ceb489bb20364fcc023d01f3 } from '@/components/LeadActions'
 import { default as default_a5d2ee34f775a224abe55cc50cefeed7 } from '@/components/DealKyc'
@@ -10,7 +11,9 @@ import { default as default_ebf3f1adc4a1d9dd1313bb03135f4edd } from '@/component
 import { default as default_74f3131382d3eaf5f7d1e3b701b0f6b3 } from '@/components/SocialPostActions'
 import { default as default_c6188cfbc3fb135629eb71d781bee85b } from '@/components/NewsletterActions'
 import { default as default_271db0bd69af16eb5e98c9258d8dc5bc } from '@/components/CalendarFeedField'
+import { default as default_19fcbc995431aaef4cf284177b88db42 } from '@/components/AnalyticsNavLink'
 import { default as default_719c11127497f1e6db4c01f7cddd710b } from '@/components/DashboardStats'
+import { default as default_a2ebd7f2d0986d16fcc3cb126592cbfe } from '@/components/AnalyticsView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -19,6 +22,7 @@ export const importMap = {
   "@/components/DocumentChecklist#default": default_26177c7925fd14a1888fe21172fb303f,
   "@/components/ApplicantRanking#default": default_081fb87e9b136ae417c729bbd2e87457,
   "@/components/ListingActions#default": default_6d8ace166fd045b424b6d5e1295f8d4a,
+  "@/components/StatsImport#default": default_c4869bb403bde34d8ec071f8d444d15c,
   "@/components/ComposeEmail#default": default_51acbfc6d1831a49438cd8d37c3ca579,
   "@/components/LeadActions#default": default_a15ec413ceb489bb20364fcc023d01f3,
   "@/components/DealKyc#default": default_a5d2ee34f775a224abe55cc50cefeed7,
@@ -28,7 +32,9 @@ export const importMap = {
   "@/components/SocialPostActions#default": default_74f3131382d3eaf5f7d1e3b701b0f6b3,
   "@/components/NewsletterActions#default": default_c6188cfbc3fb135629eb71d781bee85b,
   "@/components/CalendarFeedField#default": default_271db0bd69af16eb5e98c9258d8dc5bc,
+  "@/components/AnalyticsNavLink#default": default_19fcbc995431aaef4cf284177b88db42,
   "@/components/DashboardStats#default": default_719c11127497f1e6db4c01f7cddd710b,
+  "@/components/AnalyticsView#default": default_a2ebd7f2d0986d16fcc3cb126592cbfe,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

@@ -133,6 +133,19 @@ export const Portals: CollectionConfig = {
           label: L('Publish-Channel-ID', 'Publish channel ID'),
           admin: { condition: isIs24, description: '10000 = ImmoScout24' },
         },
+        {
+          name: 'is24StatsPath',
+          type: 'text',
+          label: L('Statistik-Endpunkt (optional)', 'Statistics endpoint (optional)'),
+          admin: {
+            condition: isIs24,
+            placeholder: '/offer/v1.0/user/me/realestate/{id}/statistics?from={from}&to={to}',
+            description: L(
+              'Pfad laut Ihrem IS24-API-Vertrag (relativ zu …/restapi/api). Leer = keine Abfrage; Statistiken dann per CSV-Import.',
+              'Path as given in your IS24 API contract (relative to …/restapi/api). Empty = not fetched; import CSV instead.',
+            ),
+          },
+        },
       ],
     },
     {

@@ -187,6 +187,7 @@ export interface Config {
       invoiceOverdue: TaskInvoiceOverdue;
       signatureExpiry: TaskSignatureExpiry;
       documentChecklist: TaskDocumentChecklist;
+      portalStats: TaskPortalStats;
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
       viewingReminders: TaskViewingReminders;
@@ -288,6 +289,16 @@ export interface Listing {
     parkingPrice?: number | null;
     currency?: string | null;
     priceOnRequest?: boolean | null;
+    /**
+     * Added on every price change.
+     */
+    priceHistory?:
+      | {
+          date: string;
+          price: number;
+          id?: string | null;
+        }[]
+      | null;
     buyerCommission?: string | null;
     commissionNote?: string | null;
   };
@@ -862,6 +873,10 @@ export interface Portal {
    * 10000 = ImmoScout24
    */
   is24PublishChannel?: number | null;
+  /**
+   * Path as given in your IS24 API contract (relative to …/restapi/api). Empty = not fetched; import CSV instead.
+   */
+  is24StatsPath?: string | null;
   /**
    * POST /api/webhooks/portal-leads/<portal-id>?token=… – e.g. from an e-mail parser (n8n, Zapier).
    */
@@ -1601,6 +1616,7 @@ export interface PayloadJob {
           | 'invoiceOverdue'
           | 'signatureExpiry'
           | 'documentChecklist'
+          | 'portalStats'
           | 'ownerReports'
           | 'calendarImport'
           | 'viewingReminders'
@@ -1651,6 +1667,7 @@ export interface PayloadJob {
         | 'invoiceOverdue'
         | 'signatureExpiry'
         | 'documentChecklist'
+        | 'portalStats'
         | 'ownerReports'
         | 'calendarImport'
         | 'viewingReminders'
@@ -1870,6 +1887,13 @@ export interface ListingsSelect<T extends boolean = true> {
         parkingPrice?: T;
         currency?: T;
         priceOnRequest?: T;
+        priceHistory?:
+          | T
+          | {
+              date?: T;
+              price?: T;
+              id?: T;
+            };
         buyerCommission?: T;
         commissionNote?: T;
       };
@@ -2627,6 +2651,7 @@ export interface PortalsSelect<T extends boolean = true> {
   is24AccessToken?: T;
   is24AccessTokenSecret?: T;
   is24PublishChannel?: T;
+  is24StatsPath?: T;
   inboundToken?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -3175,6 +3200,17 @@ export interface TaskDocumentChecklist {
   output: {
     tasks?: number | null;
     updated?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPortalStats".
+ */
+export interface TaskPortalStats {
+  input?: unknown;
+  output: {
+    rows?: number | null;
+    failed?: number | null;
   };
 }
 /**

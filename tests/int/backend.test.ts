@@ -18,6 +18,9 @@ import { listingChecklist, runChecklistReminders } from '../../src/services/docu
 import { purgeExpiredKyc } from '../../src/services/kyc'
 import { createSignatureRequest, declineRequest, findOpenByToken, runSignatureExpiry, sendSignatureRequest, signRequest, textHash } from '../../src/services/signatures'
 import { signPublicEndpoints } from '../../src/endpoints/signs'
+import { computeAnalytics } from '../../src/services/analytics'
+import { importStats, parseStatsCsv } from '../../src/services/portalStats'
+import { adapters } from '../../src/portals'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -900,5 +903,58 @@ describe('document checklist', () => {
     expect(after.items.find((i) => i.type === 'declarationOfDivision')!.skipped).toBe(true)
     expect((await runChecklistReminders(req, label)).updated).toBe(1)
     expect((await payload.findByID({ collection: 'tasks', id: task.id })).status).toBe('done')
+  })
+})
+
+describe('analytics & portal statistics', () => {
+  it('records price changes, computes agent figures and imports portal statistics', async () => {
+    const agentC = (await payload.create({ collection: 'users', data: { email: 'c@test.dev', password: 'pw123456', role: 'agent' } })) as User
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const ctx = { skipSync: true, skipMatching: true, skipSocial: true }
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Statistik-Haus', status: 'active', agent: agentC.id, publishedAt: new Date(Date.now() - 20 * 86_400_000).toISOString() } as any,
+      context: ctx,
+    })
+    expect(listing.prices?.priceHistory?.map((h) => h.price)).toEqual([baseListing().prices!.purchasePrice])
+    const first = baseListing().prices!.purchasePrice!
+    await payload.update({ collection: 'listings', id: listing.id, data: { prices: { purchasePrice: first * 0.95 } } as any, context: ctx })
+    const updated = await payload.update({ collection: 'listings', id: listing.id, data: { title: 'Statistik-Haus' }, context: ctx })
+    expect(updated.prices?.priceHistory?.map((h) => h.price)).toEqual([first, first * 0.95])
+
+    const c = (await payload.create({ collection: 'contacts', data: { lastName: 'Analyse', email: 'analyse@test.dev' } })) as Contact
+    const nctx = { skipNotifications: true }
+    await payload.create({ collection: 'leads', data: { contact: c.id, listing: listing.id, assignedTo: agentC.id, status: 'won' }, context: nctx })
+    await payload.create({ collection: 'leads', data: { contact: c.id, listing: listing.id, assignedTo: agentC.id, status: 'new' }, context: nctx })
+
+    // portal statistics: by reference number and by the portal's own id
+    const portal = await payload.create({ collection: 'portals', data: { name: 'IS24 Stats', type: 'immoscout24', testMode: true, enabled: true } })
+    await payload.create({ collection: 'portal-publications', data: { listing: listing.id, portal: portal.id, status: 'published', externalId: '987654' } as any })
+    const today = new Date().toISOString().slice(0, 10)
+    const { rows } = parseStatsCsv(`Datum;Objektnummer;Aufrufe;Anfragen\n${today};${listing.referenceNumber};100;3\n${today};987654;50;1\n${today};UNKNOWN;5;0`)
+    const res = await importStats(req, 'ImmoScout24', rows, portal.id)
+    expect(res).toMatchObject({ imported: 2, skipped: 1, unknownReferences: ['UNKNOWN'] })
+    // re-import overwrites the day instead of adding up
+    await importStats(req, 'ImmoScout24', rows.slice(0, 1), portal.id)
+    const stat = await payload.find({ collection: 'listing-stats', where: { listing: { equals: listing.id }, channel: { equals: 'ImmoScout24' } } })
+    expect(stat.docs.map((d) => [d.views, d.enquiries])).toEqual([[100, 3]])
+
+    const from = new Date(Date.now() - 30 * 86_400_000)
+    const a = await computeAnalytics(req, { from, to: new Date(), agent: agentC.id, locale: 'de' })
+    expect(a.kpis).toMatchObject({ activeListings: 1, newListings: 1, newLeads: 2, wonLeads: 1, conversionPct: 50, avgPriceReductionPct: -5 })
+    expect(a.funnel.map((f) => f.count)).toEqual([2, 1, 1, 1])
+    expect(a.agents).toEqual([])
+    expect(a.channels).toEqual([{ channel: 'ImmoScout24', views: 100, enquiries: 3, favourites: 0 }])
+    expect(a.priceReductions[0]).toMatchObject({ id: listing.id, first, current: first * 0.95, changePct: -5 })
+    expect(a.monthly).toHaveLength(12)
+    expect(a.monthly.at(-1)!.leads).toBeGreaterThanOrEqual(2)
+
+    const all = await computeAnalytics(req, { from, to: new Date(), agent: null, locale: 'en' })
+    expect(all.agents.find((x) => x.id === agentC.id)).toMatchObject({ leads: 2, won: 1 })
+
+    // IS24 statistics API: path placeholders and tolerant JSON parsing (no request in test mode)
+    const is24 = adapters.immoscout24
+    expect(await is24.fetchStats!({ portal: { ...portal, is24StatsPath: '/x/{id}' }, publication: { externalId: '987654' }, testMode: true } as any, { from: today, to: today })).toEqual([])
   })
 })

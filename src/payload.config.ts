@@ -69,6 +69,10 @@ export default buildConfig({
     meta: { titleSuffix: ' – Immo Backend' },
     components: {
       beforeDashboard: ['@/components/DashboardStats'],
+      afterNavLinks: ['@/components/AnalyticsNavLink'],
+      views: {
+        analytics: { Component: '@/components/AnalyticsView', path: '/analytics' },
+      },
     },
     dateFormat: 'dd.MM.yyyy HH:mm',
   },

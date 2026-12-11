@@ -1,3 +1,4 @@
+import { analyticsEndpoint } from './analytics'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 import { hasRole, isAdminUser, isStaff } from '../access/roles'
 import { resolveLocale } from '../i18n/config'
@@ -205,7 +206,7 @@ export const portalLeadWebhook: Endpoint = {
   },
 }
 
-export const rootStaffEndpoints: Endpoint[] = [dashboardEndpoint, portalLeadWebhook]
+export const rootStaffEndpoints: Endpoint[] = [dashboardEndpoint, portalLeadWebhook, analyticsEndpoint]
 
 /** POST /api/listings/:id/translate  { from?: 'de', to?: ['en'], overwrite?: false } — machine translation */
 export const translateListingEndpoint: Endpoint = {

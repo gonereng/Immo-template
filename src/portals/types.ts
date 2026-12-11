@@ -20,7 +20,12 @@ export type SyncResult = {
   details?: Record<string, unknown>
 }
 
+/** One day of figures for one listing on one portal. */
+export type PortalStatRow = { day: string; views?: number; enquiries?: number; favourites?: number }
+
 export interface PortalAdapter {
   publish(ctx: SyncContext): Promise<SyncResult>
   unpublish(ctx: SyncContext): Promise<SyncResult>
+  /** Optional: daily figures for a published listing (from/to as YYYY-MM-DD). */
+  fetchStats?(ctx: SyncContext, range: { from: string; to: string }): Promise<PortalStatRow[]>
 }

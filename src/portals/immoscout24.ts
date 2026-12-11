@@ -1,6 +1,7 @@
 import type { Listing, Media } from '../payload-types'
 import { isMedia, readMediaFile } from '../lib/media'
 import { writeTestExport } from './exportDir'
+import { parseStatsJson } from '../services/portalStats'
 import { oauth1Header } from './oauth1'
 import type { PortalAdapter, SyncContext, SyncResult } from './types'
 
@@ -285,6 +286,18 @@ async function uploadPictures(client: Is24Client, ctx: SyncContext, realEstateId
 }
 
 export const immoScout24Adapter: PortalAdapter = {
+  /**
+   * Daily figures for one listing. The statistics API is a separate IS24 product and its path
+   * depends on the contract, so it is configured on the portal (`is24StatsPath`).
+   */
+  async fetchStats(ctx, range) {
+    const path = ctx.portal.is24StatsPath?.trim()
+    const id = ctx.publication?.externalId
+    if (!path || !id || ctx.testMode) return []
+    const url = path.replace('{id}', encodeURIComponent(id)).replace('{from}', range.from).replace('{to}', range.to)
+    const json = await new Is24Client(ctx).request('GET', url.startsWith('/') ? url : `/${url}`)
+    return parseStatsJson(json, id)
+  },
   async publish(ctx): Promise<SyncResult> {
     const body = toIs24RealEstate(ctx.listing)
     const channel = ctx.portal.is24PublishChannel ?? 10000

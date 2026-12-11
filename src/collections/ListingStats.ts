@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 import { admins, isStaff } from '../access/roles'
 import { L } from '../i18n/config'
+import { importStatsEndpoint } from '../endpoints/analytics'
 
 /**
  * Daily figures per listing and channel ("website", or a portal name such as "ImmoScout24").
@@ -14,8 +15,10 @@ export const ListingStats: CollectionConfig = {
     useAsTitle: 'day',
     defaultColumns: ['listing', 'day', 'channel', 'views', 'enquiries', 'favourites'],
     group: L('Immobilien', 'Real estate'),
+    components: { beforeListTable: ['@/components/StatsImport'] },
   },
   defaultSort: '-day',
+  endpoints: [importStatsEndpoint],
   access: { read: ({ req }) => isStaff(req.user), create: admins, update: admins, delete: admins },
   indexes: [{ fields: ['listing', 'day', 'channel'], unique: true }],
   fields: [
