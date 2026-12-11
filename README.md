@@ -419,7 +419,7 @@ The GDPR export of a contact includes their newsletter subscription (matched by 
 **Portal statistics** are stored in *Listing statistics* with the portal name as the channel, so they also appear in owner reports.
 
 - **Import**: on *Listing statistics*, open *Import portal statistics*, pick the channel and upload or paste the portal's export. CSV with `;`, `,` or tab and German or English headers (`Datum/date`, `Objektnummer/reference` or the portal's own ID, `Aufrufe/views`, `Anfragen/enquiries`, `Merkzettel/favourites`) or JSON. Rows are matched by reference number, by the portal ID stored in the sync status, or by the listing ID. Importing the same day again overwrites its values.
-- **Automatic**: the `portalStats` job asks every adapter with `fetchStats`. For ImmoScout24, enter the statistics path from your API contract on the portal record (*Statistics API path*, placeholders `{id}`, `{from}`, `{to}`). The path and the response shape depend on your contract and are not public, so check them against your IS24 documentation; the response is parsed tolerantly (any array with a date and views/visits/enquiries fields).
+- **Automatic**: the `portalStats` job asks every adapter with `fetchStats`. For ImmoScout24, enter the statistics path from your API contract on the portal record (*Statistik-Endpunkt / statistics endpoint*, placeholders `{id}`, `{from}`, `{to}`). The path and the response shape depend on your contract and are not public, so check them against your IS24 documentation; the response is parsed tolerantly (any array with a date and views/visits/enquiries fields).
 
 ---
 
