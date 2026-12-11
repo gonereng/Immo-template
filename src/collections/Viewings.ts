@@ -4,6 +4,8 @@ import { L, opts } from '../i18n/config'
 import { relId } from '../lib/http'
 import { logActivity } from '../services/activity'
 import { sendViewingEmail } from '../services/notifications'
+import { findConflicts } from '../services/calendar'
+import { ValidationError } from 'payload'
 import { viewingIcsEndpoint } from '../endpoints/staff'
 
 const EARLY_LEAD_STATUSES = ['new', 'contacted', 'qualified']
@@ -26,7 +28,7 @@ export const Viewings: CollectionConfig = {
   },
   hooks: {
     beforeChange: [
-      async ({ data, req }) => {
+      async ({ data, req, originalDoc, context }) => {
         if (data.start && !data.end) data.end = new Date(new Date(data.start).getTime() + 45 * 60_000).toISOString()
         const [listing, contact] = await Promise.all([
           data.listing ? req.payload.findByID({ collection: 'listings', id: relId(data.listing)!, depth: 0, overrideAccess: true, req }) : null,
@@ -34,6 +36,29 @@ export const Viewings: CollectionConfig = {
         ])
         data.title = [contact?.displayName, listing?.referenceNumber].filter(Boolean).join(' @ ') || 'Besichtigung'
         if (!data.agent && listing?.agent) data.agent = relId(listing.agent)
+
+        // double-booking check (other viewings + the agent's external calendars)
+        const merged = { ...originalDoc, ...data }
+        const timeChanged = !originalDoc || data.start !== originalDoc.start || data.end !== originalDoc.end || relId(data.agent) !== relId(originalDoc.agent)
+        const active = ['scheduled', 'confirmed'].includes(merged.status ?? 'scheduled')
+        if (timeChanged && active && merged.agent && !merged.ignoreConflicts && !context.skipConflictCheck) {
+          const conflicts = await findConflicts(req, relId(merged.agent) as number, new Date(merged.start), new Date(merged.end), originalDoc?.id)
+          if (conflicts.length) {
+            const list = conflicts
+              .slice(0, 3)
+              .map((c) => `${new Date(c.start).toLocaleString('de-DE', { timeZone: process.env.TZ_DISPLAY || 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' })} ${c.summary}`)
+              .join('; ')
+            throw new ValidationError({
+              collection: 'viewings',
+              errors: [
+                {
+                  path: 'start',
+                  message: `Terminkonflikt / time conflict: ${list}. „Konflikt ignorieren“ aktivieren, um trotzdem zu speichern. / Tick "ignore conflict" to save anyway.`,
+                },
+              ],
+            })
+          }
+        }
         return data
       },
     ],
@@ -132,6 +157,13 @@ export const Viewings: CollectionConfig = {
       admin: { position: 'sidebar' },
     },
     { name: 'agent', type: 'relationship', relationTo: 'users', label: L('Makler', 'Agent'), admin: { position: 'sidebar' } },
+    {
+      name: 'ignoreConflicts',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Terminkonflikt ignorieren', 'Ignore time conflict'),
+      admin: { position: 'sidebar' },
+    },
     {
       name: 'sendConfirmation',
       type: 'checkbox',

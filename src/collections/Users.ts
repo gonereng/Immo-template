@@ -1,6 +1,11 @@
 import type { CollectionConfig } from 'payload'
 import { admins, adminField, isAdminUser, isStaff } from '../access/roles'
+import type { FieldAccess } from 'payload'
 import { L, opts } from '../i18n/config'
+import { newCalendarToken } from '../services/calendar'
+
+/** Field readable/editable only by the user themself or an admin. */
+const selfOrAdmin: FieldAccess = ({ req, doc, id }) => isAdminUser(req.user) || (req.user != null && String(req.user.id) === String(doc?.id ?? id))
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -39,6 +44,7 @@ export const Users: CollectionConfig = {
       async ({ req, operation, data, originalDoc }) => {
         const merged = { ...originalDoc, ...data }
         data.name = [merged.firstName, merged.lastName].filter(Boolean).join(' ').trim() || merged.email
+        if (!merged.calendarToken) data.calendarToken = newCalendarToken()
         if (operation === 'create') {
           const { totalDocs } = await req.payload.count({ collection: 'users', overrideAccess: true })
           if (totalDocs === 0) data.role = 'admin'
@@ -102,6 +108,45 @@ export const Users: CollectionConfig = {
       label: L('E-Mail bei neuen Leads', 'E-mail me about new leads'),
     },
     { name: 'signature', type: 'textarea', localized: true, label: L('E-Mail-Signatur', 'E-mail signature') },
+    {
+      type: 'collapsible',
+      label: L('Kalender-Synchronisation', 'Calendar sync'),
+      admin: { initCollapsed: true },
+      fields: [
+        {
+          name: 'calendarToken',
+          type: 'text',
+          label: L('Kalender-Abo (privater Link)', 'Calendar subscription (private link)'),
+          access: { read: selfOrAdmin, update: selfOrAdmin },
+          admin: {
+            components: { Field: '@/components/CalendarFeedField' },
+          },
+        },
+        {
+          name: 'externalCalendars',
+          type: 'array',
+          label: L('Externe Kalender (als belegt importieren)', 'External calendars (imported as busy)'),
+          labels: { singular: L('Kalender', 'Calendar'), plural: L('Kalender', 'Calendars') },
+          access: { read: selfOrAdmin, update: selfOrAdmin },
+          admin: {
+            description: L(
+              'Geheime iCal-Adresse Ihres Google-, Outlook- oder iCloud-Kalenders. Termine daraus blockieren Besichtigungen und Buchungszeiten. Abgleich alle 15 Minuten.',
+              'Secret iCal address of your Google, Outlook or iCloud calendar. Its events block viewings and booking slots. Synced every 15 minutes.',
+            ),
+          },
+          fields: [
+            {
+              type: 'row',
+              fields: [
+                { name: 'label', type: 'text', required: true, label: L('Name', 'Name'), admin: { width: '30%' } },
+                { name: 'url', type: 'text', required: true, label: L('iCal-URL', 'iCal URL') },
+              ],
+            },
+            { name: 'showTitles', type: 'checkbox', defaultValue: false, label: L('Termintitel übernehmen (sonst nur „belegt“)', 'Copy event titles (otherwise just "busy")') },
+          ],
+        },
+      ],
+    },
     {
       name: 'active',
       type: 'checkbox',

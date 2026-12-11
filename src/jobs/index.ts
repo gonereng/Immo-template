@@ -2,6 +2,7 @@ import type { JobsConfig } from 'payload'
 import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { runOwnerReports } from '../services/ownerReport'
+import { importAllExternalCalendars } from '../services/calendar'
 import { runMatchingForListing, runMatchingForProfile } from '../services/matching'
 import { syncListingToPortal, type PortalSyncInput } from '../services/portalSync'
 import type { QueuedEmail } from '../services/email'
@@ -98,6 +99,16 @@ export const jobs: JobsConfig = {
       schedule: [{ cron: '0 0 7 * * 1', queue: 'default' }],
       outputSchema: [{ name: 'sent', type: 'number' }],
       handler: async ({ req }) => ({ output: await runOwnerReports(req) }),
+    },
+    {
+      slug: 'calendarImport',
+      label: 'Import external calendars',
+      schedule: [{ cron: '0 */15 * * * *', queue: 'default' }],
+      outputSchema: [
+        { name: 'imported', type: 'number' },
+        { name: 'errors', type: 'json' },
+      ],
+      handler: async ({ req }) => ({ output: await importAllExternalCalendars(req) }),
     },
   ],
 }

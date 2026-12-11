@@ -15,7 +15,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -253,5 +253,42 @@ describe('owner reports', () => {
 
     // just sent → not due again
     expect((await runOwnerReports(req)).sent).toBe(0)
+  })
+})
+
+describe('calendar', () => {
+  it('gives every user a feed token, lists their viewings and blocks double bookings', async () => {
+    const { buildUserFeed } = await import('../../src/services/calendar')
+    const saved = (await payload.findByID({ collection: 'users', id: agentB.id })) as User
+    expect(saved.calendarToken?.length).toBeGreaterThan(20)
+    // emptying the token (the "reset" button) creates a new one
+    const reset = (await payload.update({ collection: 'users', id: agentB.id, data: { calendarToken: '' } })) as User
+    expect(reset.calendarToken).not.toBe(saved.calendarToken)
+
+    const l = await payload.create({ collection: 'listings', data: { ...baseListing(), status: 'active', agent: agentB.id }, context: { skipSync: true, skipMatching: true } })
+    const c = await payload.create({ collection: 'contacts', data: { lastName: 'Cal', email: 'cal@test.dev' } as any })
+    const start = new Date(Date.now() + 2 * 86_400_000)
+    start.setUTCHours(9, 0, 0, 0)
+    const base = { listing: l.id, contact: c.id, agent: agentB.id, sendConfirmation: false } as any
+    await payload.create({ collection: 'viewings', data: { ...base, start: start.toISOString() } })
+
+    const overlapping = new Date(start.getTime() + 15 * 60_000).toISOString()
+    const conflictMessage = (p: Promise<unknown>) => p.then(() => 'saved', (e: any) => String(e.data?.errors?.[0]?.message ?? e.message))
+    expect(await conflictMessage(payload.create({ collection: 'viewings', data: { ...base, start: overlapping } }))).toMatch(/Terminkonflikt/)
+    // external busy time blocks too
+    await payload.create({
+      collection: 'calendar-busy',
+      data: { user: agentB.id, start: new Date(start.getTime() + 3 * 3_600_000).toISOString(), end: new Date(start.getTime() + 4 * 3_600_000).toISOString(), source: 'Google' },
+    })
+    expect(await conflictMessage(payload.create({ collection: 'viewings', data: { ...base, start: new Date(start.getTime() + 3.5 * 3_600_000).toISOString() } }))).toMatch(/Google/)
+    // explicit override works
+    await payload.create({ collection: 'viewings', data: { ...base, start: overlapping, ignoreConflicts: true } })
+    // back to back is fine
+    await payload.create({ collection: 'viewings', data: { ...base, start: new Date(start.getTime() + 60 * 60_000).toISOString() } })
+
+    const req = await createLocalReq({}, payload)
+    const ics = await buildUserFeed(req, reset)
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(3)
+    expect(ics).toContain('LOCATION:Hauptstr.')
   })
 })

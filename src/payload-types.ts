@@ -72,6 +72,7 @@ export interface Config {
     leads: Lead;
     contacts: Contact;
     viewings: Viewing;
+    'calendar-busy': CalendarBusy;
     tasks: Task;
     'search-profiles': SearchProfile;
     activities: Activity;
@@ -106,6 +107,7 @@ export interface Config {
     leads: LeadsSelect<false> | LeadsSelect<true>;
     contacts: ContactsSelect<false> | ContactsSelect<true>;
     viewings: ViewingsSelect<false> | ViewingsSelect<true>;
+    'calendar-busy': CalendarBusySelect<false> | CalendarBusySelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
     'search-profiles': SearchProfilesSelect<false> | SearchProfilesSelect<true>;
     activities: ActivitiesSelect<false> | ActivitiesSelect<true>;
@@ -145,6 +147,7 @@ export interface Config {
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
       ownerReports: TaskOwnerReports;
+      calendarImport: TaskCalendarImport;
       inline: {
         input: unknown;
         output: unknown;
@@ -526,6 +529,18 @@ export interface User {
   language?: ('de' | 'en') | null;
   notifyOnNewLead?: boolean | null;
   signature?: string | null;
+  calendarToken?: string | null;
+  /**
+   * Secret iCal address of your Google, Outlook or iCloud calendar. Its events block viewings and booking slots. Synced every 15 minutes.
+   */
+  externalCalendars?:
+    | {
+        label: string;
+        url: string;
+        showTitles?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
   active?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -781,7 +796,22 @@ export interface Viewing {
   };
   status: 'scheduled' | 'confirmed' | 'done' | 'cancelled' | 'noShow';
   agent?: (number | null) | User;
+  ignoreConflicts?: boolean | null;
   sendConfirmation?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-busy".
+ */
+export interface CalendarBusy {
+  id: number;
+  user: number | User;
+  start: string;
+  end: string;
+  summary?: string | null;
+  source?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -880,7 +910,8 @@ export interface PayloadJob {
           | 'matchProfile'
           | 'sendEmail'
           | 'gdprRetention'
-          | 'ownerReports';
+          | 'ownerReports'
+          | 'calendarImport';
         taskID: string;
         input?:
           | {
@@ -922,6 +953,7 @@ export interface PayloadJob {
         | 'sendEmail'
         | 'gdprRetention'
         | 'ownerReports'
+        | 'calendarImport'
       )
     | null;
   queue?: string | null;
@@ -965,6 +997,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'viewings';
         value: number | Viewing;
+      } | null)
+    | ({
+        relationTo: 'calendar-busy';
+        value: number | CalendarBusy;
       } | null)
     | ({
         relationTo: 'tasks';
@@ -1261,7 +1297,21 @@ export interface ViewingsSelect<T extends boolean = true> {
       };
   status?: T;
   agent?: T;
+  ignoreConflicts?: T;
   sendConfirmation?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-busy_select".
+ */
+export interface CalendarBusySelect<T extends boolean = true> {
+  user?: T;
+  start?: T;
+  end?: T;
+  summary?: T;
+  source?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1461,6 +1511,15 @@ export interface UsersSelect<T extends boolean = true> {
   language?: T;
   notifyOnNewLead?: T;
   signature?: T;
+  calendarToken?: T;
+  externalCalendars?:
+    | T
+    | {
+        label?: T;
+        url?: T;
+        showTitles?: T;
+        id?: T;
+      };
   active?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1762,6 +1821,25 @@ export interface TaskOwnerReports {
   input?: unknown;
   output: {
     sent?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCalendarImport".
+ */
+export interface TaskCalendarImport {
+  input?: unknown;
+  output: {
+    imported?: number | null;
+    errors?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
   };
 }
 /**

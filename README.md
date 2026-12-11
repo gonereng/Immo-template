@@ -217,6 +217,20 @@ Count a view from the Astro listing page:
 
 ---
 
+## Calendar sync
+
+- **Subscribe to your appointments:** every user has a private calendar link (*Users → Calendar sync*). Add it in Google Calendar ("Other calendars → From URL"), Outlook ("Subscribe from web") or Apple Calendar. It contains the user's viewings (with address, prospect phone and a link to the admin) and open tasks with a due date, and refreshes every 15 minutes. **Reset** makes a new link and the old one stops working.
+- **Import your other calendars:** add the secret iCal address of a Google, Outlook or iCloud calendar under *External calendars*. A job imports its events every 15 minutes as **busy times** (only "busy", unless you allow titles). Recurring events, moved occurrences and time zones are handled; events marked "free" are skipped.
+- **No double bookings:** saving a viewing that overlaps another viewing or a busy time of the same agent fails with a list of the conflicts. Tick *Ignore time conflict* to save it anyway.
+
+| Method & path | |
+|---|---|
+| `GET /api/calendar/feed/:token.ics` | The private feed (no login; the token is the secret) |
+| `GET /api/calendar/busy?agent=&from=&to=` | An agent's viewings and busy times (staff) |
+| `POST /api/calendar/import?user=` | Import external calendars now (own; admins for anyone) |
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.

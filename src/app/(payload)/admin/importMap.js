@@ -1,4 +1,5 @@
 import { default as default_6d8ace166fd045b424b6d5e1295f8d4a } from '@/components/ListingActions'
+import { default as default_271db0bd69af16eb5e98c9258d8dc5bc } from '@/components/CalendarFeedField'
 import { default as default_719c11127497f1e6db4c01f7cddd710b } from '@/components/DashboardStats'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
@@ -6,6 +7,7 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 /** @type import('payload').ImportMap */
 export const importMap = {
   "@/components/ListingActions#default": default_6d8ace166fd045b424b6d5e1295f8d4a,
+  "@/components/CalendarFeedField#default": default_271db0bd69af16eb5e98c9258d8dc5bc,
   "@/components/DashboardStats#default": default_719c11127497f1e6db4c01f7cddd710b,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
