@@ -11,6 +11,8 @@ export type QueuedEmail = {
   exposeLocale?: string
   /** attach the PDF of this invoice (generated when the e-mail is sent) */
   invoiceId?: number
+  /** attach this stored document (private file, read when the e-mail is sent) */
+  documentId?: number
   /** newsletter this e-mail belongs to (for the sent counter) */
   newsletterId?: number
   from?: string

@@ -25,6 +25,7 @@ import { Deals } from './collections/Deals'
 import { Invoices } from './collections/Invoices'
 import { SocialPosts } from './collections/SocialPosts'
 import { Newsletters } from './collections/Newsletters'
+import { SignatureRequests } from './collections/SignatureRequests'
 import { NewsletterSubscribers } from './collections/NewsletterSubscribers'
 import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
@@ -41,6 +42,7 @@ import { bookingPublicEndpoints } from './endpoints/booking'
 import { applicationPublicEndpoints } from './endpoints/applications'
 import { newsletterPublicEndpoints } from './endpoints/newsletter'
 import { signPublicEndpoints } from './endpoints/signs'
+import { signaturePublicEndpoints } from './endpoints/signatures'
 import { AgencySettings } from './globals/AgencySettings'
 import { CONTENT_LOCALES, DEFAULT_LOCALE } from './i18n/config'
 import { jobs } from './jobs'
@@ -96,6 +98,7 @@ export default buildConfig({
     Applications,
     Deals,
     Invoices,
+    SignatureRequests,
     SocialPosts,
     Newsletters,
     NewsletterSubscribers,
@@ -108,7 +111,7 @@ export default buildConfig({
     Users,
   ],
   globals: [AgencySettings],
-  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...signPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
+  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...signPublicEndpoints, ...signaturePublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
   cors: [serverURL, ...frontendOrigins],
   csrf: [serverURL, ...frontendOrigins],
   editor: lexicalEditor(),

@@ -4,6 +4,7 @@ import { L, opts } from '../i18n/config'
 import { relId } from '../lib/http'
 import { inviteApplicationEndpoint } from '../endpoints/applications'
 import { createDealFromLeadEndpoint } from '../endpoints/deals'
+import { leadSignatureEndpoint } from '../endpoints/signatures'
 import { logActivity } from '../services/activity'
 import { notifyNewLead, sendLeadAcknowledgement } from '../services/notifications'
 
@@ -39,7 +40,7 @@ export const Leads: CollectionConfig = {
     defaultColumns: ['subject', 'contact', 'listing', 'status', 'source', 'assignedTo', 'createdAt'],
     group: L('CRM', 'CRM'),
   },
-  endpoints: [inviteApplicationEndpoint, createDealFromLeadEndpoint],
+  endpoints: [inviteApplicationEndpoint, createDealFromLeadEndpoint, leadSignatureEndpoint],
   access: {
     read: assignedOrUnassigned(),
     create: staff,

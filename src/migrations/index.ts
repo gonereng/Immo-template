@@ -10,6 +10,7 @@ import * as migration_20261211_213620_deals_invoices from './20261211_213620_dea
 import * as migration_20261211_214239_social_posts from './20261211_214239_social_posts';
 import * as migration_20261211_215109_newsletter from './20261211_215109_newsletter';
 import * as migration_20261211_215506_signs_references from './20261211_215506_signs_references';
+import * as migration_20261211_220130_e_signature from './20261211_220130_e_signature';
 
 export const migrations = [
   {
@@ -70,6 +71,11 @@ export const migrations = [
   {
     up: migration_20261211_215506_signs_references.up,
     down: migration_20261211_215506_signs_references.down,
-    name: '20261211_215506_signs_references'
+    name: '20261211_215506_signs_references',
+  },
+  {
+    up: migration_20261211_220130_e_signature.up,
+    down: migration_20261211_220130_e_signature.down,
+    name: '20261211_220130_e_signature'
   },
 ];

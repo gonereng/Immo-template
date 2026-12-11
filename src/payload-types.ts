@@ -82,6 +82,7 @@ export interface Config {
     applications: Application;
     deals: Deal;
     invoices: Invoice;
+    'signature-requests': SignatureRequest;
     'social-posts': SocialPost;
     newsletters: Newsletter;
     'newsletter-subscribers': NewsletterSubscriber;
@@ -136,6 +137,7 @@ export interface Config {
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
     deals: DealsSelect<false> | DealsSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
+    'signature-requests': SignatureRequestsSelect<false> | SignatureRequestsSelect<true>;
     'social-posts': SocialPostsSelect<false> | SocialPostsSelect<true>;
     newsletters: NewslettersSelect<false> | NewslettersSelect<true>;
     'newsletter-subscribers': NewsletterSubscribersSelect<false> | NewsletterSubscribersSelect<true>;
@@ -180,6 +182,7 @@ export interface Config {
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
       invoiceOverdue: TaskInvoiceOverdue;
+      signatureExpiry: TaskSignatureExpiry;
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
       viewingReminders: TaskViewingReminders;
@@ -1227,6 +1230,54 @@ export interface Invoice {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "signature-requests".
+ */
+export interface SignatureRequest {
+  id: number;
+  title: string;
+  kind: 'buyerAgreement' | 'sellerMandate' | 'viewingConfirmation' | 'reservation' | 'custom';
+  language: 'de' | 'en';
+  contact: number | Contact;
+  listing?: (number | null) | Listing;
+  lead?: (number | null) | Lead;
+  signerName: string;
+  signerEmail: string;
+  /**
+   * Created from the template; edit freely before sending.
+   */
+  body: string;
+  consumer?: boolean | null;
+  withdrawalNotice?: string | null;
+  status: 'draft' | 'sent' | 'viewed' | 'signed' | 'declined' | 'expired' | 'cancelled';
+  expiresAt?: string | null;
+  sentAt?: string | null;
+  signedAt?: string | null;
+  signedDocument?: (number | null) | Document;
+  agent?: (number | null) | User;
+  signature?: {
+    typedName?: string | null;
+    earlyStart?: boolean | null;
+    ip?: string | null;
+    userAgent?: string | null;
+    documentHash?: string | null;
+    declineReason?: string | null;
+  };
+  audit?:
+    | {
+        event: string;
+        at: string;
+        ip?: string | null;
+        userAgent?: string | null;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  token?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "social-posts".
  */
 export interface SocialPost {
@@ -1431,6 +1482,7 @@ export interface PayloadJob {
           | 'sendEmail'
           | 'gdprRetention'
           | 'invoiceOverdue'
+          | 'signatureExpiry'
           | 'ownerReports'
           | 'calendarImport'
           | 'viewingReminders'
@@ -1479,6 +1531,7 @@ export interface PayloadJob {
         | 'sendEmail'
         | 'gdprRetention'
         | 'invoiceOverdue'
+        | 'signatureExpiry'
         | 'ownerReports'
         | 'calendarImport'
         | 'viewingReminders'
@@ -1566,6 +1619,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'invoices';
         value: number | Invoice;
+      } | null)
+    | ({
+        relationTo: 'signature-requests';
+        value: number | SignatureRequest;
       } | null)
     | ({
         relationTo: 'social-posts';
@@ -2214,6 +2271,52 @@ export interface InvoicesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "signature-requests_select".
+ */
+export interface SignatureRequestsSelect<T extends boolean = true> {
+  title?: T;
+  kind?: T;
+  language?: T;
+  contact?: T;
+  listing?: T;
+  lead?: T;
+  signerName?: T;
+  signerEmail?: T;
+  body?: T;
+  consumer?: T;
+  withdrawalNotice?: T;
+  status?: T;
+  expiresAt?: T;
+  sentAt?: T;
+  signedAt?: T;
+  signedDocument?: T;
+  agent?: T;
+  signature?:
+    | T
+    | {
+        typedName?: T;
+        earlyStart?: T;
+        ip?: T;
+        userAgent?: T;
+        documentHash?: T;
+        declineReason?: T;
+      };
+  audit?:
+    | T
+    | {
+        event?: T;
+        at?: T;
+        ip?: T;
+        userAgent?: T;
+        note?: T;
+        id?: T;
+      };
+  token?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "social-posts_select".
  */
 export interface SocialPostsSelect<T extends boolean = true> {
@@ -2821,6 +2924,7 @@ export interface TaskSendEmail {
     exposeListingId?: number | null;
     exposeLocale?: string | null;
     invoiceId?: number | null;
+    documentId?: number | null;
     from?: string | null;
     headers?:
       | {
@@ -2856,6 +2960,16 @@ export interface TaskInvoiceOverdue {
   output: {
     overdue?: number | null;
     tasks?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSignatureExpiry".
+ */
+export interface TaskSignatureExpiry {
+  input?: unknown;
+  output: {
+    expired?: number | null;
   };
 }
 /**

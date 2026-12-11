@@ -1,4 +1,5 @@
 import fs from 'fs'
+import sharp from 'sharp'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import config from '../../src/payload.config'
@@ -13,6 +14,7 @@ import { createSocialDraft, publishSocialPost, runScheduledSocialPosts } from '.
 import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
 import { confirmSubscription, purgePendingSubscribers, runNewsletterBatch, sendTestNewsletter, startNewsletter, subscribe, unsubscribe } from '../../src/services/newsletter'
 import { generateSignPdf } from '../../src/services/signs'
+import { createSignatureRequest, declineRequest, findOpenByToken, runSignatureExpiry, sendSignatureRequest, signRequest, textHash } from '../../src/services/signatures'
 import { signPublicEndpoints } from '../../src/endpoints/signs'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
@@ -22,7 +24,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'newsletters', 'newsletter-subscribers', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'signature-requests', 'newsletters', 'newsletter-subscribers', 'social-posts', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -761,5 +763,63 @@ describe('signs, QR codes and references', () => {
     expect(JSON.stringify(refs.docs[0])).not.toContain(baseListing().address!.street!)
     await payload.update({ collection: 'listings', id: listing.id, data: { referenceShowPrice: true }, context: { skipSync: true, skipSocial: true } })
     expect((await list()).docs[0].price).toBe(baseListing().prices!.purchasePrice)
+  })
+})
+
+describe('e-signature', () => {
+  it('fills the template, locks the text once sent, signs with audit trail and stores the PDF', async () => {
+    const req = await createLocalReq({ user: { ...agentA, collection: 'users' } as any }, payload)
+    const contact = await payload.create({ collection: 'contacts', data: { firstName: 'Sina', lastName: 'Signer', email: 'sina@test.dev', preferredLanguage: 'de', address: { street: 'Weg 1', postalCode: '10115', city: 'Berlin' } } as any })
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Vertragswohnung', status: 'active', prices: { ...baseListing().prices, buyerCommission: '3,57 % inkl. MwSt.' } } as any,
+      context: { skipSync: true, skipMatching: true, skipSocial: true },
+    })
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+
+    const sr = await createSignatureRequest(req, { kind: 'buyerAgreement', contact: contact.id, listing: listing.id })
+    expect(sr.status).toBe('draft')
+    expect(sr.title).toContain('Maklervertrag')
+    expect(sr.body).toContain('Sina Signer, Weg 1, 10115 Berlin')
+    expect(sr.body).toContain('3,57 % inkl. MwSt.')
+    expect(sr.consumer).toBe(true)
+    expect(sr.withdrawalNotice).toContain('WIDERRUFSBELEHRUNG')
+    await expect(findOpenByToken(req, sr.token!)).rejects.toThrow() // drafts have no public page
+
+    const sent = await sendSignatureRequest(req, sr.id)
+    expect(sent.status).toBe('sent')
+    expect(sent.expiresAt).toBeTruthy()
+    const mail = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).docs.map((j: any) => j.input).find((m) => m.to === 'sina@test.dev')
+    expect(mail.text).toContain(`/api/public/sign/${sr.token}`)
+    await expect(payload.update({ collection: 'signature-requests', id: sr.id, data: { body: 'geändert' } })).rejects.toThrow()
+
+    const png = await sharp({ create: { width: 300, height: 100, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } } })
+      .composite([{ input: Buffer.from('<svg width="300" height="100"><path d="M10 80 C 60 10, 120 90, 290 20" stroke="black" stroke-width="3" fill="none"/></svg>') }])
+      .png()
+      .toBuffer()
+    await expect(signRequest(req, sr.token!, { typedName: 'Sina Signer', signaturePng: png, ip: '1.1.1.1', userAgent: 'UA', hash: 'x'.repeat(64) })).rejects.toThrow(/changed/)
+    const signed = await signRequest(req, sr.token!, { typedName: ' Sina  Signer ', signaturePng: png, earlyStart: true, ip: '1.1.1.1', userAgent: 'Test/1.0', hash: textHash(sr) })
+    expect(signed.status).toBe('signed')
+    expect(signed.signature).toMatchObject({ typedName: 'Sina Signer', earlyStart: true, ip: '1.1.1.1', documentHash: textHash(sr) })
+    expect(signed.audit!.map((a) => a.event)).toEqual(['sent', 'signed'])
+    const doc = await payload.findByID({ collection: 'documents', id: relId(signed.signedDocument)! })
+    expect([doc.type, doc.mimeType, relId(doc.contact)]).toEqual(['contract', 'application/pdf', contact.id])
+    const copy = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } }, limit: 50 })).docs.map((j: any) => j.input).find((m) => m.documentId === doc.id)
+    expect(copy.to).toBe('sina@test.dev')
+    await expect(signRequest(req, sr.token!, { typedName: 'Sina Signer', signaturePng: png, ip: '1', userAgent: '' })).rejects.toThrow()
+
+    // decline and expiry
+    const sr2 = await sendSignatureRequest(req, (await createSignatureRequest(req, { kind: 'viewingConfirmation', contact: contact.id, listing: listing.id, locale: 'en' })).id)
+    expect(sr2.title).toContain('Confirmation of introduction')
+    expect((await declineRequest(req, sr2.token!, { reason: 'Zu teuer', ip: '2.2.2.2', userAgent: 'UA' })).status).toBe('declined')
+    const sr3 = await sendSignatureRequest(req, (await createSignatureRequest(req, { kind: 'reservation', contact: contact.id })).id)
+    await payload.update({ collection: 'signature-requests', id: sr3.id, data: { expiresAt: '2020-01-01T00:00:00.000Z' } })
+    expect(await runSignatureExpiry(req)).toEqual({ expired: 1 })
+
+    // GDPR erase keeps the signed contract
+    expect((await eraseContact(req, contact.id)).ok).toBe(true)
+    expect((await payload.find({ collection: 'signature-requests', where: { contact: { equals: contact.id } } })).docs.map((d) => d.status)).toEqual(['signed'])
+    expect(await payload.findByID({ collection: 'documents', id: doc.id })).toBeTruthy()
   })
 })

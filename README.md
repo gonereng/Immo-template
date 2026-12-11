@@ -33,6 +33,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
+| **E-signature** | Brokerage agreements, seller mandates, introduction confirmations and reservations signed on screen, with withdrawal notice for consumers, audit trail and signed PDF. |
 | **Signs & references** | Window posters (A4/A3) with a QR code that counts scans and tags leads as *sign*; sold and let listings as references on the website. |
 | **Newsletter** | Double opt-in sign-up with consent proof, campaigns per language with listing cards, interest and language filters, test send, batch sending, one-click unsubscribe. |
 | **Website API** | Listing search with filters, listing detail with slugs in every language (for `hreflang`), filter metadata with translated labels, agency and team info, contact and valuation forms, search profile sign-up. Spam protection with a honeypot field and rate limiting; CORS for your Astro domain. |
@@ -130,6 +131,7 @@ All endpoints return JSON. Pass `?locale=de|en`; without it, `Accept-Language` i
 | `POST /api/public/newsletter` | Newsletter sign-up (double opt-in): `{ email, firstName?, locale?, interests?: ["buy","rent","sell","news"], consent: true, website: "" }`. Always answers 202 with a "check your inbox" text in the visitor's language. |
 | `GET /api/public/references` | Sold and let listings released as references: `locale`, `marketingType`, `city`, `page`, `limit`. No address or slug; price only if released; `closedAt` (month) and `daysOnMarket`. |
 | `GET /api/public/qr/:ref?l=de` | Target of the QR codes: counts the scan and redirects to the listing page with `utm_source=sign` |
+| `GET /api/public/sign/:token` | E-signature page (built in; link from the e-mail). `POST` the same path with `{ name, signature: "data:image/png;base64,…", read: true, earlyStart?, hash? }` to sign, `POST …/decline` to decline, `GET …/pdf` for the document |
 | `GET /api/public/newsletter/confirm?token=…` | Confirmation link from the e-mail (HTML page, or JSON with `Accept: application/json`) |
 | `GET/POST /api/public/newsletter/unsubscribe` | Unsubscribe page with a button; the POST also accepts JSON `{ token }` and mail clients' one-click requests (RFC 8058) |
 
@@ -208,6 +210,10 @@ Extra staff endpoints:
 | `POST /api/social-posts/:id/image` | Render the post image again |
 | `GET /api/listings/:id/sign?size=a4\|a3&locale=de` | Window poster / sign as PDF (headline, photo, key facts, QR code, contact) |
 | `GET /api/listings/:id/qr?format=png\|svg&locale=de` | QR code on its own, for flyers and ads |
+| `POST /api/leads/:id/signature` | Prepare a document for e-signature for the lead's contact and listing; body `{ "kind": "buyerAgreement\|viewingConfirmation\|reservation\|custom", "locale"? }` |
+| `POST /api/listings/:id/signature` | Prepare the seller mandate for the listing owner |
+| `POST /api/signature-requests/:id/send` / `cancel` | Send (or re-send) the signing link / withdraw the request |
+| `GET /api/signature-requests/:id/pdf` | Preview, or the signed PDF |
 | `POST /api/newsletters/:id/test` | Test e-mail; body `{ "to"?: "…", "locale"?: "en" }` (default: to yourself) |
 | `POST /api/newsletters/:id/send` | Send to all matching confirmed subscribers (in batches of 100) |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
@@ -351,6 +357,16 @@ Channels: a **Facebook page** (photo post) and an **Instagram business account**
 
 ---
 
+## E-signature
+
+Contracts can be signed online without a third-party service. On a lead, *Prepare for signature* creates a draft from a template (brokerage agreement, introduction & commission confirmation, reservation, or your own text); on a listing, *Mandate for signature* does the same for the owner's brokerage mandate. The text is filled in with the contact, listing (price, buyer commission, mandate type and term) and agency data, in the contact's language, and you can edit it freely. Contacts without a company are treated as consumers: the statutory **withdrawal notice with the model withdrawal form** is attached, and the signer can ask you to start work before the withdrawal period ends (§ 356 (4) BGB).
+
+**Send for signature** locks the text and e-mails a link (valid for 14 days). The signer reads the document on any device, confirms they have read it, types their name and draws their signature. The system then creates a PDF with the text, the withdrawal notice, the signature and an audit trail (sent, opened, signed, with times, IP address, browser and the SHA-256 checksum of the text), stores it under *Documents* as a contract, e-mails a copy to the signer, notifies the agent and logs it on the contact and lead. Signers can also decline; unsigned requests expire after 14 days (daily job).
+
+This is a **simple electronic signature**. It meets *text form* (§ 126b BGB), which is what § 656a BGB requires for brokerage agreements on apartments and houses. It is not enough where *written form* or a notary is required (e.g. purchase contracts). The templates are a starting point, not legal advice: have them checked by a lawyer. For qualified signatures, connect a provider such as Skribble or DocuSign instead. Erasing a contact (GDPR) deletes unsigned requests but keeps signed contracts and their PDFs, because commercial retention periods apply.
+
+---
+
 ## Signs, QR codes & references
 
 **Signs.** On a listing, *Sign A4* / *A3* creates a poster for the shop window or the property: *For sale* / *For rent* headline, cover photo, title, price · rooms · m² · town, a large QR code and the agency's and agent's contact details, in the language selected in the admin. *QR* downloads the code alone (PNG, or SVG with `format=svg`) for flyers and print ads.
@@ -403,6 +419,7 @@ They run in Payload's job queue (stored in Postgres):
 | `sendEmail` | All e-mails (retried if SMTP is down) |
 | `socialDraft` | Listing becomes active, gets cheaper, reserved, sold or let |
 | `socialPublish` | Every 5 minutes: posts scheduled social posts that are due |
+| `signatureExpiry` | Daily 06:20: marks unsigned signature requests past their date as expired |
 | `newsletterBatch` | "Send to all": queues the next 100 newsletter e-mails, then the next batch |
 | `invoiceOverdue` | Daily 06:10: marks overdue invoices and creates a reminder task |
 | `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications and unconfirmed newsletter sign-ups) |

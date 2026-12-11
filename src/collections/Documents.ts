@@ -5,6 +5,7 @@ import { staff, admins } from '../access/roles'
 import { L, opts } from '../i18n/config'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
+export const DOCUMENTS_DIR = process.env.DOCUMENTS_DIR || path.resolve(dirname, '../../private-documents')
 
 /**
  * Private files (contracts, land register extracts, energy certificates, IDs, …).
@@ -41,6 +42,6 @@ export const Documents: CollectionConfig = {
     { name: 'notes', type: 'textarea', label: L('Notizen', 'Notes') },
   ],
   upload: {
-    staticDir: process.env.DOCUMENTS_DIR || path.resolve(dirname, '../../private-documents'),
+    staticDir: DOCUMENTS_DIR,
   },
 }

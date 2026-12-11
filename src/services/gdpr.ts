@@ -18,6 +18,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     payload.find({ collection: 'applications', where: by, ...base }),
   ])
   const newsletter = await payload.find({ collection: 'newsletter-subscribers', where: nlWhere, ...base })
+  const signatures = await payload.find({ collection: 'signature-requests', where: by, ...base })
   return {
     exportedAt: new Date().toISOString(),
     contact,
@@ -27,6 +28,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     searchProfiles: searchProfiles.docs,
     tasks: tasks.docs,
     applications: applications.docs.map(({ token: _t, ...a }) => a),
+    signatureRequests: signatures.docs.map(({ token: _t, ...s }) => s),
     newsletter: newsletter.docs.map(({ confirmToken: _c, unsubscribeToken: _u, ...n }) => n),
     documents: documents.docs.map((d) => ({ id: d.id, title: d.title, type: d.type, filename: d.filename })),
     ownedListings: ownedListings.docs.map((l) => ({ id: l.id, referenceNumber: l.referenceNumber, title: l.title })),
@@ -77,7 +79,11 @@ export async function eraseContact(req: PayloadRequest, contactId: number | stri
   await payload.update({ collection: 'activities', where: by, data: { body: null }, ...common })
   await payload.delete({ collection: 'search-profiles', where: by, ...common })
   await payload.delete({ collection: 'applications', where: by, ...common })
-  await payload.delete({ collection: 'documents', where: by, ...common })
+  // signed contracts are kept (commercial retention periods); unsigned requests are deleted
+  await payload.delete({ collection: 'signature-requests', where: { and: [by, { status: { not_equals: 'signed' } }] }, ...common })
+  const signed = await payload.find({ collection: 'signature-requests', where: { and: [by, { status: { equals: 'signed' } }] }, depth: 0, limit: 1000, ...common })
+  const keep = signed.docs.map((d) => (typeof d.signedDocument === 'object' ? d.signedDocument?.id : d.signedDocument)).filter(Boolean) as number[]
+  await payload.delete({ collection: 'documents', where: keep.length ? { and: [by, { id: { not_in: keep } }] } : by, ...common })
   return { ok: true as const }
 }
 

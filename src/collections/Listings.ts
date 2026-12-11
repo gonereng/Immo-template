@@ -1,4 +1,5 @@
 import { listingQrEndpoint, listingSignEndpoint } from '../endpoints/signs'
+import { listingSignatureEndpoint } from '../endpoints/signatures'
 import type { CollectionConfig, Field, Where } from 'payload'
 import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
@@ -27,7 +28,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint, listingSignatureEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {

@@ -37,6 +37,18 @@ export default function ListingActions() {
   }
   const [slotForm, setSlotForm] = useState({ day: '', from: '10:00', to: '13:00', duration: '30', capacity: '1' })
   const [showSlots, setShowSlots] = useState(false)
+  const mandate = async () => {
+    setMsg('…')
+    const res = await fetch(`/api/listings/${id}/signature`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'sellerMandate' }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) return setMsg(`Fehler / error: ${body?.error ?? res.status}`)
+    window.location.href = `/admin/collections/signature-requests/${body.id}`
+  }
   const socialPost = async () => {
     setMsg('…')
     const res = await fetch(`/api/listings/${id}/social-post`, {
@@ -104,6 +116,9 @@ export default function ListingActions() {
       </a>
       <button type="button" style={btn} onClick={sendReport}>
         ✉️ Bericht an Eigentümer senden / Send to owner
+      </button>
+      <button type="button" style={btn} onClick={mandate}>
+        ✍️ Maklerauftrag zur Unterschrift / Mandate for signature
       </button>
       <button type="button" style={btn} onClick={socialPost}>
         📣 Social-Media-Post erstellen / Create social post

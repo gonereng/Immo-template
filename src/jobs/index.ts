@@ -1,9 +1,13 @@
+import fs from 'fs/promises'
+import path from 'path'
 import type { JobsConfig } from 'payload'
+import { DOCUMENTS_DIR } from '../collections/Documents'
 import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { purgeApplications } from '../services/applications'
 import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
 import { purgePendingSubscribers, runNewsletterBatch } from '../services/newsletter'
+import { runSignatureExpiry } from '../services/signatures'
 import { createSocialDraft, runScheduledSocialPosts, type SocialKind } from '../services/social'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
@@ -119,6 +123,7 @@ export const jobs: JobsConfig = {
         { name: 'exposeListingId', type: 'number' },
         { name: 'exposeLocale', type: 'text' },
         { name: 'invoiceId', type: 'number' },
+        { name: 'documentId', type: 'number' },
         { name: 'from', type: 'text' },
         { name: 'headers', type: 'json' },
         { name: 'newsletterId', type: 'number' },
@@ -136,6 +141,13 @@ export const jobs: JobsConfig = {
             const pdf = await generateInvoicePdf(req, mail.invoiceId)
             const inv = await req.payload.findByID({ collection: 'invoices', id: mail.invoiceId, depth: 0, overrideAccess: true, req })
             attachments.push({ filename: `${inv.number ?? `invoice-${inv.id}`}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' })
+          }
+          if (mail.documentId) {
+            const d = await req.payload.findByID({ collection: 'documents', id: mail.documentId, depth: 0, overrideAccess: true, req })
+            if (d.filename) {
+              const content = await fs.readFile(path.join(DOCUMENTS_DIR, path.basename(d.filename)))
+              attachments.push({ filename: d.filename, content, contentType: d.mimeType || 'application/octet-stream' })
+            }
           }
           const info = (await req.payload.sendEmail({
             to: mail.to,
@@ -192,6 +204,14 @@ export const jobs: JobsConfig = {
         { name: 'tasks', type: 'number' },
       ],
       handler: async ({ req }) => ({ output: await runInvoiceOverdue(req) }),
+    },
+    {
+      slug: 'signatureExpiry',
+      label: 'Expire unsigned signature requests',
+      // daily 06:20
+      schedule: [{ cron: '0 20 6 * * *', queue: 'default' }],
+      outputSchema: [{ name: 'expired', type: 'number' }],
+      handler: async ({ req }) => ({ output: await runSignatureExpiry(req) }),
     },
     {
       slug: 'ownerReports',

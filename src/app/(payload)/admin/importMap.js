@@ -4,6 +4,7 @@ import { default as default_51acbfc6d1831a49438cd8d37c3ca579 } from '@/component
 import { default as default_a15ec413ceb489bb20364fcc023d01f3 } from '@/components/LeadActions'
 import { default as default_c2bc0b738e77d1cf97869bbeeb6fe9d2 } from '@/components/DealInvoiceActions'
 import { default as default_774594a3f1618c3bfe6f21d657c2620b } from '@/components/InvoiceActions'
+import { default as default_ebf3f1adc4a1d9dd1313bb03135f4edd } from '@/components/SignatureActions'
 import { default as default_74f3131382d3eaf5f7d1e3b701b0f6b3 } from '@/components/SocialPostActions'
 import { default as default_c6188cfbc3fb135629eb71d781bee85b } from '@/components/NewsletterActions'
 import { default as default_271db0bd69af16eb5e98c9258d8dc5bc } from '@/components/CalendarFeedField'
@@ -19,6 +20,7 @@ export const importMap = {
   "@/components/LeadActions#default": default_a15ec413ceb489bb20364fcc023d01f3,
   "@/components/DealInvoiceActions#default": default_c2bc0b738e77d1cf97869bbeeb6fe9d2,
   "@/components/InvoiceActions#default": default_774594a3f1618c3bfe6f21d657c2620b,
+  "@/components/SignatureActions#default": default_ebf3f1adc4a1d9dd1313bb03135f4edd,
   "@/components/SocialPostActions#default": default_74f3131382d3eaf5f7d1e3b701b0f6b3,
   "@/components/NewsletterActions#default": default_c6188cfbc3fb135629eb71d781bee85b,
   "@/components/CalendarFeedField#default": default_271db0bd69af16eb5e98c9258d8dc5bc,
