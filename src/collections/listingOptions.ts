@@ -75,3 +75,13 @@ export const ENERGY_SOURCES = opts([
   ['liquidGas', 'Flüssiggas', 'Liquid gas'],
   ['other', 'Sonstiges', 'Other'],
 ])
+
+export const CONDITIONS = opts([
+  ['firstOccupancy', 'Erstbezug', 'First occupancy'],
+  ['new', 'Neuwertig', 'As new'],
+  ['renovated', 'Saniert / renoviert', 'Renovated'],
+  ['modernised', 'Modernisiert', 'Modernised'],
+  ['wellKept', 'Gepflegt', 'Well kept'],
+  ['needsRenovation', 'Renovierungsbedürftig', 'Needs renovation'],
+  ['byArrangement', 'Nach Vereinbarung', 'By arrangement'],
+])

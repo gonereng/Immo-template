@@ -264,6 +264,23 @@ Count a view from the Astro listing page:
 
 ---
 
+## Online valuation
+
+"What is my property worth?" is the best way to win new listings. The website form (`POST /api/public/valuations`) creates the contact, a **valuation** and a **high-priority seller lead**, answers with a price range and e-mails it with a disclaimer. Under *Settings → Agency* you can choose *No result – call back only* instead.
+
+How the estimate works (an indication, not an appraisal):
+
+1. **Comparables:** your own listings of the same type and size (±50 %), sold, rented or live in the last 24 months, in the same postal code (otherwise the same city).
+2. **Market prices** (*Valuation → Market prices*): average €/m² that you enter per postal code, postal code prefix (e.g. `104`) or city, for sale (€/m²) and rent (€/m² per month). Sources: the local *Gutachterausschuss*, IVD price tables or your own figures. The seed adds example values for Berlin and Potsdam.
+3. With 3 or more comparables and a market price: 60 % comparables (median) and 40 % market price. Otherwise mostly the market price.
+4. Adjustments: condition (first occupancy +10 % … needs renovation −15 %), age, size, plot size for houses, and features (up to +8 %). The range is ±10 %, or ±15 % with little data.
+
+Valuations can also be entered in the admin (e.g. during a call); the estimate is recalculated on every save, and the agent can add their own value.
+
+Request: `{ firstName, lastName, email, phone?, consent: true, locale?, marketingType: "sale"|"rent", propertyType: "apartment"|"house", street?, postalCode, city?, livingArea, plotArea?, rooms?, yearBuilt?, condition?, features?: [...], reason?, timeframe?, message? }` → `{ ok, id, result: { low, value, high, currency, perMonth } | null }`.
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.

@@ -2,7 +2,7 @@ import type { CollectionConfig, Field, Where } from 'payload'
 import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { slugify } from '../lib/slug'
-import { ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
+import { CONDITIONS, ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
 import { generateSlotsEndpoint } from '../endpoints/booking'
 import { exposeEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
@@ -299,15 +299,7 @@ export const Listings: CollectionConfig = {
                       name: 'condition',
                       type: 'select',
                       label: L('Zustand', 'Condition'),
-                      options: opts([
-                        ['firstOccupancy', 'Erstbezug', 'First occupancy'],
-                        ['new', 'Neuwertig', 'As new'],
-                        ['renovated', 'Saniert / renoviert', 'Renovated'],
-                        ['modernised', 'Modernisiert', 'Modernised'],
-                        ['wellKept', 'Gepflegt', 'Well kept'],
-                        ['needsRenovation', 'Renovierungsbedürftig', 'Needs renovation'],
-                        ['byArrangement', 'Nach Vereinbarung', 'By arrangement'],
-                      ]),
+                      options: CONDITIONS,
                     },
                   ],
                 },

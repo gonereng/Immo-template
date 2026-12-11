@@ -27,7 +27,7 @@ async function main() {
   const log = (m: string) => payload.logger.info(`[seed] ${m}`)
 
   if (fresh) {
-    for (const c of ['messages', 'email-templates', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
+    for (const c of ['messages', 'email-templates', 'valuations', 'market-prices', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
       await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
     }
     await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } }, overrideAccess: true })
@@ -306,6 +306,24 @@ async function main() {
     await payload.update({ collection: 'email-templates', id: doc.id, locale: 'en', data: { subject: tpl.en[0], body: tpl.en[1] } })
   }
   log('e-mail templates created')
+
+  // --- example market prices for the online valuation (replace with your own figures)
+  const prices: [string | null, string, 'sale' | 'rent', 'apartment' | 'house' | 'all', number][] = [
+    [null, 'Berlin', 'sale', 'apartment', 5600],
+    [null, 'Berlin', 'sale', 'house', 5000],
+    [null, 'Berlin', 'rent', 'apartment', 15.5],
+    ['104', 'Berlin', 'sale', 'apartment', 6400],
+    ['104', 'Berlin', 'rent', 'apartment', 17],
+    [null, 'Potsdam', 'sale', 'all', 4900],
+    [null, 'Potsdam', 'rent', 'all', 13.5],
+  ]
+  for (const [postalCode, city, marketingType, propertyType, pricePerSqm] of prices) {
+    await payload.create({
+      collection: 'market-prices',
+      data: { postalCode: postalCode ?? undefined, city, marketingType, propertyType, pricePerSqm, validFrom: new Date().toISOString(), source: 'Beispielwerte / example values' },
+    })
+  }
+  log('market prices created')
   log('done ✔  – open http://localhost:3000/admin')
   process.exit(0)
 }

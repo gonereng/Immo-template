@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 import { adminField, anyone, admins } from '../access/roles'
-import { L } from '../i18n/config'
+import { L, opts } from '../i18n/config'
 
 export const AgencySettings: GlobalConfig = {
   slug: 'agency-settings',
@@ -94,6 +94,16 @@ export const AgencySettings: GlobalConfig = {
               type: 'checkbox',
               defaultValue: true,
               label: L('Eingangsbestätigung an Interessenten senden', 'Send acknowledgement e-mail to prospects'),
+            },
+            {
+              name: 'valuationResult',
+              type: 'select',
+              defaultValue: 'range',
+              label: L('Online-Bewertung: Ergebnis zeigen', 'Online valuation: show result'),
+              options: opts([
+                ['range', 'Preisspanne sofort zeigen und mailen', 'Show and e-mail the price range'],
+                ['none', 'Kein Ergebnis – nur Rückruf', 'No result – call back only'],
+              ]),
             },
             {
               name: 'dataRetentionMonths',

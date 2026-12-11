@@ -5,6 +5,8 @@ import { clientIp, errorResponse, json, rateLimit, relId } from '../lib/http'
 import type { Contact, Lead, Listing, User } from '../payload-types'
 import { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES } from '../collections/listingOptions'
 import { addStat } from '../services/stats'
+import { queueEmail, renderEmail } from '../services/email'
+import { formatMoney, t } from '../i18n/messages'
 import { publicAgent, publicListingCard, publicListingDetail } from './serializers'
 
 const localeOf = (req: PayloadRequest) =>
@@ -427,3 +429,110 @@ const track: Endpoint = {
 }
 
 export const publicEndpoints: Endpoint[] = [listListings, getListing, meta, agency, createEnquiry, createSearchProfile, track]
+
+const valuationSchema = contactSchema.extend({
+  marketingType: z.enum(['sale', 'rent']).default('sale'),
+  propertyType: z.enum(['apartment', 'house']),
+  street: z.string().max(200).optional(),
+  postalCode: z.string().regex(/^\d{4,5}$/),
+  city: z.string().max(100).optional(),
+  livingArea: z.number().min(10).max(5000),
+  plotArea: z.number().min(0).max(1_000_000).optional(),
+  rooms: z.number().min(0).max(100).optional(),
+  yearBuilt: z.number().int().min(1500).max(2100).optional(),
+  condition: z.enum(['firstOccupancy', 'new', 'renovated', 'modernised', 'wellKept', 'needsRenovation']).optional(),
+  features: z.array(z.string().max(40)).max(30).optional(),
+  reason: z.enum(['sell', 'letOut', 'inheritance', 'separation', 'financing', 'curiosity']).optional(),
+  timeframe: z.enum(['asap', '3m', '6m', '12m', 'none']).optional(),
+  message: z.string().max(3000).optional(),
+})
+
+/**
+ * POST /api/public/valuations — online valuation ("Was ist meine Immobilie wert?").
+ * Creates contact, valuation and a high-priority seller lead; returns the price range
+ * (unless the agency chose "call back only" in the settings) and e-mails it.
+ */
+const createValuation: Endpoint = {
+  path: '/public/valuations',
+  method: 'post',
+  handler: async (req) => {
+    if (!rateLimit(`val:${clientIp(req)}`, 5, 10 * 60_000)) return errorResponse(req, 429, 'Too many requests')
+    const parsed = valuationSchema.safeParse(await readBody(req))
+    if (!parsed.success) return errorResponse(req, 400, 'Invalid input', parsed.error.flatten())
+    const input = parsed.data
+    if (input.website) return json(req, { ok: true }, 202)
+    const locale = resolveLocale(input.locale)
+    const contact = await upsertContact(req, input, [input.marketingType === 'rent' ? 'landlord' : 'seller', 'owner'])
+    const settings = await req.payload.findGlobal({ slug: 'agency-settings', depth: 0, locale, req })
+    const intent = input.marketingType === 'rent' ? 'letOut' : 'sell'
+    const summary = [
+      `${input.propertyType === 'house' ? 'Haus' : 'Wohnung'}, ${input.livingArea} m²${input.rooms ? `, ${input.rooms} Zi.` : ''}${input.yearBuilt ? `, Bj. ${input.yearBuilt}` : ''}`,
+      [input.street, input.postalCode, input.city].filter(Boolean).join(' '),
+      input.reason ? `Anlass: ${input.reason}` : '',
+      input.timeframe ? `Zeitrahmen: ${input.timeframe}` : '',
+      input.message ?? '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const lead = await req.payload.create({
+      collection: 'leads',
+      data: { contact: contact.id, type: 'valuation', source: 'website', status: 'new', priority: 'high', message: summary } as any,
+      overrideAccess: true,
+      context: { skipNotifications: false },
+      req,
+    })
+    const valuation = await req.payload.create({
+      collection: 'valuations',
+      data: {
+        marketingType: input.marketingType,
+        propertyType: input.propertyType,
+        address: { street: input.street, postalCode: input.postalCode, city: input.city },
+        livingArea: input.livingArea,
+        plotArea: input.plotArea,
+        rooms: input.rooms,
+        yearBuilt: input.yearBuilt,
+        condition: input.condition,
+        features: input.features?.filter((f) => FEATURES.some((o) => o.value === f)) as any,
+        reason: input.reason,
+        timeframe: input.timeframe,
+        contact: contact.id,
+        lead: lead.id,
+        assignedTo: relId((lead as Lead).assignedTo) as number | undefined,
+        source: 'website',
+      },
+      overrideAccess: true,
+      req,
+    })
+    const est = valuation.estimate
+    const show = settings?.valuationResult !== 'none' && est?.basis !== 'none' && (est?.value ?? 0) > 0
+    await sendValuationEmail(req, { contact, locale, show, low: est?.low ?? 0, high: est?.high ?? 0, rent: input.marketingType === 'rent', location: input.city || input.postalCode })
+    return json(
+      req,
+      {
+        ok: true,
+        id: valuation.id,
+        intent,
+        result: show ? { low: est!.low, value: est!.value, high: est!.high, currency: 'EUR', perMonth: input.marketingType === 'rent' } : null,
+      },
+      201,
+    )
+  },
+}
+
+async function sendValuationEmail(
+  req: PayloadRequest,
+  o: { contact: Contact; locale: ReturnType<typeof resolveLocale>; show: boolean; low: number; high: number; rent: boolean; location: string },
+) {
+  if (!o.contact.email) return
+  const money = (v: number) => formatMoney(v, o.locale)
+  const { html, text } = await renderEmail(req.payload, o.locale, {
+    name: [o.contact.firstName, o.contact.lastName].filter(Boolean).join(' ') || null,
+    paragraphs: o.show
+      ? [t(o.locale, o.rent ? 'valuation.bodyRent' : 'valuation.body', { location: o.location, low: money(o.low), high: money(o.high) }), t(o.locale, 'valuation.personal')]
+      : [t(o.locale, 'valuation.noResult')],
+    footerNote: o.show ? t(o.locale, 'valuation.disclaimer') : undefined,
+  })
+  await queueEmail(req, { to: o.contact.email, subject: t(o.locale, 'valuation.subject'), html, text })
+}
+
+publicEndpoints.push(createValuation)

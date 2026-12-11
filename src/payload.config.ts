@@ -19,6 +19,8 @@ import { CalendarBusy } from './collections/CalendarBusy'
 import { ViewingSlots } from './collections/ViewingSlots'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { Messages } from './collections/Messages'
+import { Valuations } from './collections/Valuations'
+import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
 import { Portals } from './collections/Portals'
@@ -81,6 +83,8 @@ export default buildConfig({
     SearchProfiles,
     Activities,
     Messages,
+    Valuations,
+    MarketPrices,
     EmailTemplates,
     Portals,
     PortalPublications,

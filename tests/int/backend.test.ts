@@ -16,7 +16,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -429,5 +429,21 @@ describe('portal enquiry e-mails', () => {
     expect(lead.message).toBe('Noch frei?')
     // ordinary mail is stored as a message instead
     expect(await processInbound(req, { from: { address: 'friend@example.com' }, to: ['crm@agency.test'], subject: 'Hi', text: 'Hallo' })).toBe('message')
+  })
+})
+
+describe('online valuation', () => {
+  it('estimates from comparables and market prices and stores the result', async () => {
+    await payload.create({ collection: 'market-prices', data: { postalCode: '994', marketingType: 'sale', propertyType: 'apartment', pricePerSqm: 6000 } })
+    await payload.create({ collection: 'market-prices', data: { city: 'Teststadt', marketingType: 'sale', propertyType: 'all', pricePerSqm: 4000 } })
+    const v = await payload.create({
+      collection: 'valuations',
+      data: { marketingType: 'sale', propertyType: 'apartment', address: { postalCode: '99437', city: 'Teststadt' }, livingArea: 70, yearBuilt: 2000, condition: 'wellKept' },
+    })
+    // the more specific prefix (994) wins over the city row
+    expect(v.estimate?.basis).toBe('market')
+    expect(v.estimate?.pricePerSqm).toBeGreaterThan(5900)
+    expect(v.estimate?.value).toBeGreaterThan(400_000)
+    expect(v.label).toContain('99437')
   })
 })

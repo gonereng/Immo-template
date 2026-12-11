@@ -78,6 +78,8 @@ export interface Config {
     'search-profiles': SearchProfile;
     activities: Activity;
     messages: Message;
+    valuations: Valuation;
+    'market-prices': MarketPrice;
     'email-templates': EmailTemplate;
     portals: Portal;
     'portal-publications': PortalPublication;
@@ -121,6 +123,8 @@ export interface Config {
     'search-profiles': SearchProfilesSelect<false> | SearchProfilesSelect<true>;
     activities: ActivitiesSelect<false> | ActivitiesSelect<true>;
     messages: MessagesSelect<false> | MessagesSelect<true>;
+    valuations: ValuationsSelect<false> | ValuationsSelect<true>;
+    'market-prices': MarketPricesSelect<false> | MarketPricesSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
     'portal-publications': PortalPublicationsSelect<false> | PortalPublicationsSelect<true>;
@@ -914,6 +918,102 @@ export interface Task {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "valuations".
+ */
+export interface Valuation {
+  id: number;
+  label?: string | null;
+  marketingType?: ('sale' | 'rent') | null;
+  propertyType?: ('apartment' | 'house') | null;
+  address: {
+    street?: string | null;
+    postalCode: string;
+    city?: string | null;
+  };
+  livingArea: number;
+  plotArea?: number | null;
+  rooms?: number | null;
+  yearBuilt?: number | null;
+  condition?:
+    ('firstOccupancy' | 'new' | 'renovated' | 'modernised' | 'wellKept' | 'needsRenovation' | 'byArrangement') | null;
+  features?:
+    | (
+        | 'balcony'
+        | 'terrace'
+        | 'garden'
+        | 'elevator'
+        | 'cellar'
+        | 'builtInKitchen'
+        | 'guestToilet'
+        | 'barrierFree'
+        | 'stepFree'
+        | 'garage'
+        | 'parkingSpace'
+        | 'undergroundParking'
+        | 'furnished'
+        | 'fireplace'
+        | 'floorHeating'
+        | 'airConditioning'
+        | 'solar'
+        | 'heatPump'
+        | 'monumentProtected'
+        | 'petsAllowed'
+        | 'sharedFlatSuitable'
+        | 'fibre'
+      )[]
+    | null;
+  reason?: ('sell' | 'letOut' | 'inheritance' | 'separation' | 'financing' | 'curiosity') | null;
+  timeframe?: ('asap' | '3m' | '6m' | '12m' | 'none') | null;
+  /**
+   * Calculated on save (comparables + market prices). An indication only, not an appraisal.
+   */
+  estimate?: {
+    low?: number | null;
+    value?: number | null;
+    high?: number | null;
+    pricePerSqm?: number | null;
+    basis?: ('comparables' | 'market' | 'mixed' | 'none') | null;
+    comparables?: number | null;
+    adjustments?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+  };
+  agentValue?: number | null;
+  notes?: string | null;
+  contact?: (number | null) | Contact;
+  lead?: (number | null) | Lead;
+  assignedTo?: (number | null) | User;
+  source?: ('website' | 'manual') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Average prices per m² (sale: €/m², rent: €/m² net cold per month). The postal code may be complete (10115) or a prefix (101, 10).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-prices".
+ */
+export interface MarketPrice {
+  id: number;
+  label?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  marketingType: 'sale' | 'rent';
+  propertyType: 'apartment' | 'house' | 'all';
+  pricePerSqm: number;
+  validFrom?: string | null;
+  source?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-templates".
  */
 export interface EmailTemplate {
@@ -1120,6 +1220,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'messages';
         value: number | Message;
+      } | null)
+    | ({
+        relationTo: 'valuations';
+        value: number | Valuation;
+      } | null)
+    | ({
+        relationTo: 'market-prices';
+        value: number | MarketPrice;
       } | null)
     | ({
         relationTo: 'email-templates';
@@ -1534,6 +1642,65 @@ export interface MessagesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "valuations_select".
+ */
+export interface ValuationsSelect<T extends boolean = true> {
+  label?: T;
+  marketingType?: T;
+  propertyType?: T;
+  address?:
+    | T
+    | {
+        street?: T;
+        postalCode?: T;
+        city?: T;
+      };
+  livingArea?: T;
+  plotArea?: T;
+  rooms?: T;
+  yearBuilt?: T;
+  condition?: T;
+  features?: T;
+  reason?: T;
+  timeframe?: T;
+  estimate?:
+    | T
+    | {
+        low?: T;
+        value?: T;
+        high?: T;
+        pricePerSqm?: T;
+        basis?: T;
+        comparables?: T;
+        adjustments?: T;
+      };
+  agentValue?: T;
+  notes?: T;
+  contact?: T;
+  lead?: T;
+  assignedTo?: T;
+  source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-prices_select".
+ */
+export interface MarketPricesSelect<T extends boolean = true> {
+  label?: T;
+  postalCode?: T;
+  city?: T;
+  marketingType?: T;
+  propertyType?: T;
+  pricePerSqm?: T;
+  validFrom?: T;
+  source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-templates_select".
  */
 export interface EmailTemplatesSelect<T extends boolean = true> {
@@ -1819,6 +1986,7 @@ export interface AgencySetting {
   technicalEmail?: string | null;
   autoMatchSearchProfiles?: boolean | null;
   leadAutoReply?: boolean | null;
+  valuationResult?: ('range' | 'none') | null;
   /**
    * Contacts without activity, listings or active search profiles are anonymised monthly after this period. 0 = off.
    */
@@ -1872,6 +2040,7 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   technicalEmail?: T;
   autoMatchSearchProfiles?: T;
   leadAutoReply?: T;
+  valuationResult?: T;
   dataRetentionMonths?: T;
   updatedAt?: T;
   createdAt?: T;
