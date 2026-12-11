@@ -77,6 +77,8 @@ export interface Config {
     tasks: Task;
     'search-profiles': SearchProfile;
     activities: Activity;
+    messages: Message;
+    'email-templates': EmailTemplate;
     portals: Portal;
     'portal-publications': PortalPublication;
     media: Media;
@@ -94,9 +96,11 @@ export interface Config {
       portalStatus: 'portal-publications';
     };
     leads: {
+      messages: 'messages';
       activities: 'activities';
     };
     contacts: {
+      messages: 'messages';
       leads: 'leads';
       ownedListings: 'listings';
       searchProfiles: 'search-profiles';
@@ -116,6 +120,8 @@ export interface Config {
     tasks: TasksSelect<false> | TasksSelect<true>;
     'search-profiles': SearchProfilesSelect<false> | SearchProfilesSelect<true>;
     activities: ActivitiesSelect<false> | ActivitiesSelect<true>;
+    messages: MessagesSelect<false> | MessagesSelect<true>;
+    'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
     'portal-publications': PortalPublicationsSelect<false> | PortalPublicationsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -154,6 +160,7 @@ export interface Config {
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
       viewingReminders: TaskViewingReminders;
+      pollInbox: TaskPollInbox;
       inline: {
         input: unknown;
         output: unknown;
@@ -501,6 +508,11 @@ export interface Contact {
   };
   assignedTo?: (number | null) | User;
   tags?: string[] | null;
+  messages?: {
+    docs?: (number | Message)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   leads?: {
     docs?: (number | Lead)[];
     hasNextPage?: boolean;
@@ -578,6 +590,32 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "messages".
+ */
+export interface Message {
+  id: number;
+  direction: 'out' | 'in';
+  status?: ('queued' | 'sent' | 'failed' | 'received') | null;
+  from?: string | null;
+  to?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  error?: string | null;
+  attachmentNames?: string | null;
+  contact?: (number | null) | Contact;
+  lead?: (number | null) | Lead;
+  listing?: (number | null) | Listing;
+  user?: (number | null) | User;
+  assignedTo?: (number | null) | User;
+  replyTo?: (number | null) | Message;
+  messageId?: string | null;
+  sentAt?: string | null;
+  read?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "leads".
  */
 export interface Lead {
@@ -607,6 +645,11 @@ export interface Lead {
   financing?: ('cash' | 'approved' | 'inProgress' | 'unknown') | null;
   lostReason?: string | null;
   externalId?: string | null;
+  messages?: {
+    docs?: (number | Message)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   activities?: {
     docs?: (number | Activity)[];
     hasNextPage?: boolean;
@@ -871,6 +914,23 @@ export interface Task {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-templates".
+ */
+export interface EmailTemplate {
+  id: number;
+  name: string;
+  category?: ('enquiry' | 'viewing' | 'followUp' | 'rejection' | 'owner' | 'other') | null;
+  subject: string;
+  /**
+   * Platzhalter / placeholders: {{greeting}}, {{contact.firstName}}, {{contact.lastName}}, {{contact.name}}, {{contact.email}}, {{listing.title}}, {{listing.referenceNumber}}, {{listing.url}}, {{listing.price}}, {{listing.city}}, {{agent.name}}, {{agent.phone}}, {{agent.mobile}}, {{agent.email}}, {{agency.name}}, {{agency.phone}}, {{viewing.date}}
+   */
+  body: string;
+  attachExpose?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -947,7 +1007,8 @@ export interface PayloadJob {
           | 'gdprRetention'
           | 'ownerReports'
           | 'calendarImport'
-          | 'viewingReminders';
+          | 'viewingReminders'
+          | 'pollInbox';
         taskID: string;
         input?:
           | {
@@ -991,6 +1052,7 @@ export interface PayloadJob {
         | 'ownerReports'
         | 'calendarImport'
         | 'viewingReminders'
+        | 'pollInbox'
       )
     | null;
   queue?: string | null;
@@ -1054,6 +1116,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'activities';
         value: number | Activity;
+      } | null)
+    | ({
+        relationTo: 'messages';
+        value: number | Message;
+      } | null)
+    | ({
+        relationTo: 'email-templates';
+        value: number | EmailTemplate;
       } | null)
     | ({
         relationTo: 'portals';
@@ -1266,6 +1336,7 @@ export interface LeadsSelect<T extends boolean = true> {
   financing?: T;
   lostReason?: T;
   externalId?: T;
+  messages?: T;
   activities?: T;
   status?: T;
   assignedTo?: T;
@@ -1311,6 +1382,7 @@ export interface ContactsSelect<T extends boolean = true> {
       };
   assignedTo?: T;
   tags?: T;
+  messages?: T;
   leads?: T;
   ownedListings?: T;
   searchProfiles?: T;
@@ -1432,6 +1504,44 @@ export interface ActivitiesSelect<T extends boolean = true> {
   contact?: T;
   listing?: T;
   user?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "messages_select".
+ */
+export interface MessagesSelect<T extends boolean = true> {
+  direction?: T;
+  status?: T;
+  from?: T;
+  to?: T;
+  subject?: T;
+  text?: T;
+  error?: T;
+  attachmentNames?: T;
+  contact?: T;
+  lead?: T;
+  listing?: T;
+  user?: T;
+  assignedTo?: T;
+  replyTo?: T;
+  messageId?: T;
+  sentAt?: T;
+  read?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-templates_select".
+ */
+export interface EmailTemplatesSelect<T extends boolean = true> {
+  name?: T;
+  category?: T;
+  subject?: T;
+  body?: T;
+  attachExpose?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1862,6 +1972,9 @@ export interface TaskSendEmail {
       | number
       | boolean
       | null;
+    messageRecordId?: number | null;
+    exposeListingId?: number | null;
+    exposeLocale?: string | null;
   };
   output?: unknown;
 }
@@ -1913,6 +2026,24 @@ export interface TaskViewingReminders {
   output: {
     emails?: number | null;
     sms?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPollInbox".
+ */
+export interface TaskPollInbox {
+  input?: unknown;
+  output: {
+    result?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
   };
 }
 /**

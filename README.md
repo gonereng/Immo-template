@@ -249,6 +249,19 @@ Count a view from the Astro listing page:
 
 ---
 
+## E-mail in the CRM
+
+- **Write e-mails from a lead or contact** with the *Write e-mail* box. Pick a template, edit the text and send; the Exposé PDF can be attached. The agent's signature is added. Every e-mail is stored under **E-mails** on the lead and contact, with its delivery status (*queued → sent / failed*), and in the history.
+- **Templates** (*Communication → E-mail templates*) have a subject and text per language. The contact's language is used. Placeholders: `{{greeting}}` (e.g. "Sehr geehrte Frau Meier," / "Dear Ms Meier,"), `{{contact.firstName}}`, `{{contact.lastName}}`, `{{contact.name}}`, `{{listing.title}}`, `{{listing.referenceNumber}}`, `{{listing.url}}`, `{{listing.price}}`, `{{listing.city}}`, `{{agent.name}}`, `{{agent.phone}}`, `{{agent.mobile}}`, `{{agent.email}}`, `{{agency.name}}`, `{{agency.phone}}`, `{{viewing.date}}`. The seed adds three examples.
+- **Replies land in the CRM.** Set `INBOUND_EMAIL_ADDRESS` (e.g. `crm@agency.de`) and the IMAP settings for that mailbox. CRM e-mails then use the reply address `crm+m<id>@agency.de`, so a reply is linked to the right lead even when it comes from another address. Other mail to the inbox is linked by the sender's address. The agent gets a notification. The inbox is read every 5 minutes; processed mail is marked as read (and moved to `IMAP_PROCESSED_FOLDER` if set). Your mail provider must support plus addressing (Gmail, Google Workspace, Microsoft 365, most hosts do).
+
+| Method & path | |
+|---|---|
+| `POST /api/messages/preview` | `{ template, lead? \| contact?, locale? }` → filled `subject` and `body` |
+| `POST /api/messages/send` | `{ lead? \| contact? \| to?, subject, body, attachExpose? }` (placeholders allowed) |
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.

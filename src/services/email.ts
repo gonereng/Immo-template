@@ -4,6 +4,13 @@ import { t } from '../i18n/messages'
 
 export type QueuedEmail = {
   to: string
+  /** id of the `messages` record to update with the delivery status */
+  messageRecordId?: number
+  /** attach the Exposé PDF of this listing (generated when the e-mail is sent) */
+  exposeListingId?: number
+  exposeLocale?: string
+  from?: string
+  headers?: Record<string, string>
   subject: string
   html: string
   text: string
@@ -34,6 +41,8 @@ export async function renderEmail(
     closing?: string[]
     button?: { label: string; url: string }
     footerNote?: string
+    /** the paragraphs are the whole letter: no automatic greeting / regards */
+    raw?: boolean
   },
 ): Promise<{ html: string; text: string }> {
   const settings = await payload.findGlobal({ slug: 'agency-settings', locale, depth: 0 })
@@ -42,8 +51,7 @@ export async function renderEmail(
   const footer = settings?.emailSignature || [agency, settings?.street, `${settings?.postalCode ?? ''} ${settings?.city ?? ''}`, settings?.phone, settings?.email].filter((x) => x && String(x).trim()).join('\n')
 
   const text = [
-    greeting,
-    '',
+    ...(opts.raw ? [] : [greeting, '']),
     ...opts.paragraphs.flatMap((p) => [p, '']),
     ...(opts.tables ?? []).flatMap((tb) => [
       ...(tb.title ? [tb.title.toUpperCase()] : []),
@@ -53,9 +61,7 @@ export async function renderEmail(
     ]),
     ...(opts.closing ?? []).flatMap((p) => [p, '']),
     opts.button ? `${opts.button.label}: ${opts.button.url}\n` : '',
-    t(locale, 'mail.regards'),
-    agency,
-    '',
+    ...(opts.raw ? [] : [t(locale, 'mail.regards'), agency, '']),
     '--',
     footer,
     opts.footerNote ? `\n${opts.footerNote}` : '',
@@ -66,12 +72,12 @@ export async function renderEmail(
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px">
 <tr><td style="padding:24px 32px;border-bottom:1px solid #e4e4e7;font-size:20px;font-weight:bold">${escapeHtml(agency)}</td></tr>
 <tr><td style="padding:24px 32px;font-size:15px;line-height:1.6">
-<p>${escapeHtml(greeting)}</p>
+${opts.raw ? '' : `<p>${escapeHtml(greeting)}</p>`}
 ${opts.paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('\n')}
 ${(opts.tables ?? []).map(renderTable).join('\n')}
 ${(opts.closing ?? []).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('\n')}
 ${opts.button ? `<p style="margin:28px 0"><a href="${escapeHtml(opts.button.url)}" style="background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(opts.button.label)}</a></p>` : ''}
-<p>${escapeHtml(t(locale, 'mail.regards'))}<br>${escapeHtml(agency)}</p>
+${opts.raw ? '' : `<p>${escapeHtml(t(locale, 'mail.regards'))}<br>${escapeHtml(agency)}</p>`}
 </td></tr>
 <tr><td style="padding:16px 32px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a;white-space:pre-line">${escapeHtml(footer)}${opts.footerNote ? `<br><br>${escapeHtml(opts.footerNote)}` : ''}</td></tr>
 </table></td></tr></table></body></html>`

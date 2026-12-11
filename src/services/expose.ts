@@ -172,9 +172,13 @@ const optionLabel = (options: { value: string; label: Record<string, string> }[]
   options.find((o) => o.value === value)?.label[locale] ?? value ?? ''
 
 /** Generate a multi-page Exposé PDF for a listing in the requested language. */
-export async function generateExpose(req: PayloadRequest, listingId: number | string, locale: Locale): Promise<Uint8Array> {
+/**
+ * `trusted`: called by the system (e.g. the e-mail job) — any status may be read; the exact
+ * address is still hidden unless released, because there is no logged-in user.
+ */
+export async function generateExpose(req: PayloadRequest, listingId: number | string, locale: Locale, opts: { trusted?: boolean } = {}): Promise<Uint8Array> {
   const { payload } = req
-  const listing = (await payload.findByID({ collection: 'listings', id: listingId, depth: 1, locale, req, overrideAccess: false })) as Listing
+  const listing = (await payload.findByID({ collection: 'listings', id: listingId, depth: 1, locale, req, overrideAccess: Boolean(opts.trusted) })) as Listing
   const agency = (await payload.findGlobal({ slug: 'agency-settings', depth: 1, locale, req })) as AgencySetting
   const agentId = relId(listing.agent)
   const agent = agentId

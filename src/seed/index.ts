@@ -27,7 +27,7 @@ async function main() {
   const log = (m: string) => payload.logger.info(`[seed] ${m}`)
 
   if (fresh) {
-    for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listings', 'contacts', 'portals', 'media'] as const) {
+    for (const c of ['messages', 'email-templates', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
       await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
     }
     await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } }, overrideAccess: true })
@@ -256,6 +256,56 @@ async function main() {
     data: { title: 'Grundbuchauszug anfordern', listing: apartment.id, assignedTo: agent.id, dueDate: new Date(Date.now() + 2 * 86400_000).toISOString(), priority: 'high' },
   })
   log('CRM data created')
+
+  // --- e-mail templates (DE + EN)
+  const templates: { name: string; category: 'enquiry' | 'followUp' | 'rejection'; attachExpose?: boolean; de: [string, string]; en: [string, string] }[] = [
+    {
+      name: 'Anfrage beantworten + Exposé',
+      category: 'enquiry',
+      attachExpose: true,
+      de: [
+        'Ihre Anfrage: {{listing.title}}',
+        '{{greeting}}\n\nvielen Dank für Ihr Interesse an „{{listing.title}}“ (Objekt-Nr. {{listing.referenceNumber}}). Im Anhang finden Sie das ausführliche Exposé.\n\nGerne zeige ich Ihnen die Immobilie persönlich. Nennen Sie mir einfach zwei, drei Terminwünsche oder buchen Sie direkt online: {{listing.url}}\n\nMit freundlichen Grüßen\n{{agent.name}}\n{{agent.phone}}',
+      ],
+      en: [
+        'Your enquiry: {{listing.title}}',
+        '{{greeting}}\n\nthank you for your interest in "{{listing.title}}" (ref. {{listing.referenceNumber}}). Please find the detailed brochure attached.\n\nI would be happy to show you the property. Just send me a few times that suit you or book online: {{listing.url}}\n\nKind regards\n{{agent.name}}\n{{agent.phone}}',
+      ],
+    },
+    {
+      name: 'Nachfassen nach Besichtigung',
+      category: 'followUp',
+      de: [
+        'Ihre Besichtigung: {{listing.title}}',
+        '{{greeting}}\n\nvielen Dank, dass Sie sich „{{listing.title}}“ angesehen haben. Wie hat Ihnen die Immobilie gefallen? Haben Sie noch Fragen, oder möchten Sie ein Angebot abgeben?\n\nIch freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen\n{{agent.name}}',
+      ],
+      en: [
+        'Your viewing: {{listing.title}}',
+        '{{greeting}}\n\nthank you for viewing "{{listing.title}}". How did you like the property? Do you have any questions, or would you like to make an offer?\n\nI look forward to hearing from you.\n\nKind regards\n{{agent.name}}',
+      ],
+    },
+    {
+      name: 'Absage (Objekt vergeben)',
+      category: 'rejection',
+      de: [
+        '{{listing.title}} – bereits vergeben',
+        '{{greeting}}\n\nleider ist „{{listing.title}}“ inzwischen vergeben. Gerne informieren wir Sie über ähnliche Angebote – legen Sie dazu einfach einen Suchauftrag bei uns an.\n\nMit freundlichen Grüßen\n{{agent.name}}',
+      ],
+      en: [
+        '{{listing.title}} – no longer available',
+        '{{greeting}}\n\nunfortunately "{{listing.title}}" is no longer available. We would be happy to let you know about similar properties – just save a search with us.\n\nKind regards\n{{agent.name}}',
+      ],
+    },
+  ]
+  for (const tpl of templates) {
+    const doc = await payload.create({
+      collection: 'email-templates',
+      locale: 'de',
+      data: { name: tpl.name, category: tpl.category, attachExpose: tpl.attachExpose ?? false, subject: tpl.de[0], body: tpl.de[1] },
+    })
+    await payload.update({ collection: 'email-templates', id: doc.id, locale: 'en', data: { subject: tpl.en[0], body: tpl.en[1] } })
+  }
+  log('e-mail templates created')
   log('done ✔  – open http://localhost:3000/admin')
   process.exit(0)
 }

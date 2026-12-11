@@ -8,6 +8,7 @@ import { runMatchingForProfile } from '../../src/services/matching'
 import { syncListingToPortal } from '../../src/services/portalSync'
 import { generateExpose } from '../../src/services/expose'
 import { listingFixture } from '../fixtures'
+import { relId } from '../../src/lib/http'
 
 let payload: Payload
 let admin: User
@@ -15,7 +16,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -349,5 +350,57 @@ describe('online booking', () => {
     expect((await cancelByToken(req, token)).ok).toBe(true)
     expect((await cancelByToken(req, token)).ok).toBe(false)
     expect(await publicSlots(req, listing)).toHaveLength(3)
+  })
+})
+
+describe('CRM e-mail', () => {
+  it('fills placeholders, logs the message, sets a plus-address reply-to and links replies', async () => {
+    process.env.INBOUND_EMAIL_ADDRESS = 'crm@agency.test'
+    const { fillPlaceholders, sendCrmEmail, storeInboundMail, greeting } = await import('../../src/services/crmMail')
+    expect(fillPlaceholders('Hi {{contact.firstName}} {{unknown.x}}{{greeting}}', { contact: { firstName: 'Eva' }, greeting: 'G' })).toBe('Hi Eva G')
+    expect(greeting({ salutation: 'ms', lastName: 'Meier' } as any, 'de')).toBe('Sehr geehrte Frau Meier,')
+    expect(greeting({ firstName: 'Tom', lastName: 'Lee' } as any, 'en')).toBe('Dear Tom Lee,')
+
+    const req = await createLocalReq({ user: agentA as any }, payload)
+    const l = await payload.create({ collection: 'listings', data: { ...baseListing(), status: 'active', agent: agentA.id }, context: { skipSync: true, skipMatching: true } })
+    const c = await payload.create({ collection: 'contacts', data: { salutation: 'mr', firstName: 'Paul', lastName: 'Kunde', email: 'paul@test.dev', preferredLanguage: 'de', assignedTo: agentA.id } as any })
+    const lead = await payload.create({ collection: 'leads', data: { contact: c.id, listing: l.id, status: 'new', assignedTo: agentA.id } as any, context: { skipNotifications: true } })
+    const tpl = await payload.create({ collection: 'email-templates', locale: 'de', data: { name: 'T', subject: 'Zu {{listing.referenceNumber}}', body: '{{greeting}}\n\nPreis: {{listing.price}}', attachExpose: true } })
+
+    const { renderTemplate, loadMailContext } = await import('../../src/services/crmMail')
+    const rendered = await renderTemplate(req, tpl.id, await loadMailContext(req, { lead: lead.id }))
+    expect(rendered.body).toMatch(/^Sehr geehrter Herr Kunde,\n\nPreis: 450\.000\s€$/)
+
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    const msg = await sendCrmEmail(req, { lead: lead.id, subject: rendered.subject, body: rendered.body, attachExpose: true })
+    expect(msg.to).toBe('paul@test.dev')
+    expect(msg.status).toBe('queued')
+    const job = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).docs[0] as any
+    expect(job.input.replyTo).toBe(`crm+m${msg.id}@agency.test`)
+    expect(job.input.exposeListingId).toBe(l.id)
+
+    // the job sends it (console adapter in tests) with the Exposé and marks the message as sent
+    await payload.jobs.runByID({ id: job.id })
+    const after = (await payload.findByID({ collection: 'messages', id: msg.id })) as any
+    expect(after.status).toBe('sent')
+
+    // reply from another address is matched by the plus tag
+    const reply = await storeInboundMail(req, {
+      from: { address: 'paul.private@test.dev', name: 'Paul' },
+      to: [`crm+m${msg.id}@agency.test`],
+      subject: `Re: ${rendered.subject}`,
+      text: 'Gerne Besichtigung am Samstag',
+      messageId: '<abc@test>',
+    })
+    expect(relId(reply?.lead)).toBe(lead.id)
+    expect(relId(reply?.replyTo)).toBe(msg.id)
+    expect(await storeInboundMail(req, { from: { address: 'x@y.z' }, to: ['crm@agency.test'], subject: 'x', text: '', messageId: '<abc@test>' })).toBeNull()
+    // a mail from a known address without tag is linked by sender
+    const byAddress = await storeInboundMail(req, { from: { address: 'paul@test.dev' }, to: ['crm@agency.test'], subject: 'Frage', text: '?' })
+    expect(relId(byAddress?.contact)).toBe(c.id)
+    expect(relId(byAddress?.lead)).toBe(lead.id)
+    // the agent is notified
+    const notes = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).docs.map((j: any) => j.input.to)
+    expect(notes).toContain(agentA.email)
   })
 })

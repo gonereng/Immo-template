@@ -17,6 +17,8 @@ import { Listings } from './collections/Listings'
 import { ListingStats } from './collections/ListingStats'
 import { CalendarBusy } from './collections/CalendarBusy'
 import { ViewingSlots } from './collections/ViewingSlots'
+import { EmailTemplates } from './collections/EmailTemplates'
+import { Messages } from './collections/Messages'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
 import { Portals } from './collections/Portals'
@@ -78,6 +80,8 @@ export default buildConfig({
     Tasks,
     SearchProfiles,
     Activities,
+    Messages,
+    EmailTemplates,
     Portals,
     PortalPublications,
     Media,

@@ -136,6 +136,20 @@ export const Contacts: CollectionConfig = {
     },
     { name: 'tags', type: 'text', hasMany: true, label: L('Schlagwörter', 'Tags'), admin: { position: 'sidebar' } },
     {
+      name: 'composeEmail',
+      type: 'ui',
+      admin: { components: { Field: '@/components/ComposeEmail' } },
+    },
+    {
+      name: 'messages',
+      type: 'join',
+      collection: 'messages',
+      on: 'contact',
+      label: L('E-Mails', 'E-mails'),
+      defaultSort: '-createdAt',
+      admin: { defaultColumns: ['direction', 'subject', 'status', 'sentAt'] },
+    },
+    {
       name: 'leads',
       type: 'join',
       collection: 'leads',

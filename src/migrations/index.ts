@@ -3,6 +3,7 @@ import * as migration_20261211_205524_translation_status from './20261211_205524
 import * as migration_20261211_205919_owner_reports from './20261211_205919_owner_reports';
 import * as migration_20261211_210216_calendar_sync from './20261211_210216_calendar_sync';
 import * as migration_20261211_210722_online_booking from './20261211_210722_online_booking';
+import * as migration_20261211_211233_crm_email from './20261211_211233_crm_email';
 
 export const migrations = [
   {
@@ -28,6 +29,11 @@ export const migrations = [
   {
     up: migration_20261211_210722_online_booking.up,
     down: migration_20261211_210722_online_booking.down,
-    name: '20261211_210722_online_booking'
+    name: '20261211_210722_online_booking',
+  },
+  {
+    up: migration_20261211_211233_crm_email.up,
+    down: migration_20261211_211233_crm_email.down,
+    name: '20261211_211233_crm_email'
   },
 ];

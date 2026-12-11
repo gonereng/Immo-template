@@ -159,6 +159,20 @@ export const Leads: CollectionConfig = {
     },
     { name: 'externalId', type: 'text', index: true, label: L('Externe ID (Portal)', 'External ID (portal)'), admin: { readOnly: true } },
     {
+      name: 'composeEmail',
+      type: 'ui',
+      admin: { components: { Field: '@/components/ComposeEmail' } },
+    },
+    {
+      name: 'messages',
+      type: 'join',
+      collection: 'messages',
+      on: 'lead',
+      label: L('E-Mails', 'E-mails'),
+      defaultSort: '-createdAt',
+      admin: { defaultColumns: ['direction', 'subject', 'status', 'sentAt'] },
+    },
+    {
       name: 'activities',
       type: 'join',
       collection: 'activities',

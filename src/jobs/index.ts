@@ -7,6 +7,9 @@ import { runViewingReminders } from '../services/booking'
 import { runMatchingForListing, runMatchingForProfile } from '../services/matching'
 import { syncListingToPortal, type PortalSyncInput } from '../services/portalSync'
 import type { QueuedEmail } from '../services/email'
+import { generateExpose } from '../services/expose'
+import { resolveLocale } from '../i18n/config'
+import { pollInbox } from '../services/inbox'
 
 export const jobs: JobsConfig = {
   access: {
@@ -72,17 +75,44 @@ export const jobs: JobsConfig = {
         { name: 'text', type: 'textarea' },
         { name: 'replyTo', type: 'text' },
         { name: 'attachments', type: 'json' },
+        { name: 'messageRecordId', type: 'number' },
+        { name: 'exposeListingId', type: 'number' },
+        { name: 'exposeLocale', type: 'text' },
       ],
       handler: async ({ input, req }) => {
         const mail = input as unknown as QueuedEmail
-        await req.payload.sendEmail({
-          to: mail.to,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-          replyTo: mail.replyTo || undefined,
-          attachments: mail.attachments ?? undefined,
-        })
+        const attachments: { filename: string; content: string | Buffer; contentType: string }[] = [...(mail.attachments ?? [])]
+        try {
+          if (mail.exposeListingId) {
+            const locale = resolveLocale(mail.exposeLocale)
+            const pdf = await generateExpose(req, mail.exposeListingId, locale, { trusted: true })
+            attachments.push({ filename: `expose-${mail.exposeListingId}-${locale}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' })
+          }
+          const info = (await req.payload.sendEmail({
+            to: mail.to,
+            subject: mail.subject,
+            html: mail.html,
+            text: mail.text,
+            replyTo: mail.replyTo || undefined,
+            attachments: attachments.length ? attachments : undefined,
+          })) as { messageId?: string } | undefined
+          if (mail.messageRecordId) {
+            await req.payload.update({
+              collection: 'messages',
+              id: mail.messageRecordId,
+              data: { status: 'sent', messageId: info?.messageId, sentAt: new Date().toISOString(), error: null },
+              overrideAccess: true,
+              req,
+            })
+          }
+        } catch (err) {
+          if (mail.messageRecordId) {
+            await req.payload
+              .update({ collection: 'messages', id: mail.messageRecordId, data: { status: 'failed', error: String((err as Error).message).slice(0, 250) }, overrideAccess: true, req })
+              .catch(() => undefined)
+          }
+          throw err
+        }
         return { output: {} }
       },
     },
@@ -120,6 +150,13 @@ export const jobs: JobsConfig = {
         { name: 'sms', type: 'number' },
       ],
       handler: async ({ req }) => ({ output: await runViewingReminders(req) }),
+    },
+    {
+      slug: 'pollInbox',
+      label: 'Read the IMAP inbox (replies, portal enquiries)',
+      schedule: [{ cron: '0 */5 * * * *', queue: 'default' }],
+      outputSchema: [{ name: 'result', type: 'json' }],
+      handler: async ({ req }) => ({ output: { result: await pollInbox(req) } }),
     },
   ],
 }
