@@ -20,6 +20,7 @@ import { ViewingSlots } from './collections/ViewingSlots'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { Messages } from './collections/Messages'
 import { Valuations } from './collections/Valuations'
+import { Applications } from './collections/Applications'
 import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
@@ -32,6 +33,7 @@ import { publicEndpoints } from './endpoints/public'
 import { rootStaffEndpoints } from './endpoints/staff'
 import { calendarEndpoints } from './endpoints/calendar'
 import { bookingPublicEndpoints } from './endpoints/booking'
+import { applicationPublicEndpoints } from './endpoints/applications'
 import { AgencySettings } from './globals/AgencySettings'
 import { CONTENT_LOCALES, DEFAULT_LOCALE } from './i18n/config'
 import { jobs } from './jobs'
@@ -84,6 +86,7 @@ export default buildConfig({
     Activities,
     Messages,
     Valuations,
+    Applications,
     MarketPrices,
     EmailTemplates,
     Portals,
@@ -93,7 +96,7 @@ export default buildConfig({
     Users,
   ],
   globals: [AgencySettings],
-  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
+  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
   cors: [serverURL, ...frontendOrigins],
   csrf: [serverURL, ...frontendOrigins],
   editor: lexicalEditor(),

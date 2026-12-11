@@ -6,7 +6,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
   const base = { depth: 0, overrideAccess: true, req, limit: 1000, pagination: false } as const
   const contact = await payload.findByID({ collection: 'contacts', id: contactId, depth: 0, overrideAccess: true, req })
   const by = { contact: { equals: contactId } }
-  const [leads, viewings, activities, searchProfiles, tasks, documents, ownedListings] = await Promise.all([
+  const [leads, viewings, activities, searchProfiles, tasks, documents, ownedListings, applications] = await Promise.all([
     payload.find({ collection: 'leads', where: by, ...base }),
     payload.find({ collection: 'viewings', where: by, ...base }),
     payload.find({ collection: 'activities', where: by, ...base }),
@@ -14,6 +14,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     payload.find({ collection: 'tasks', where: by, ...base }),
     payload.find({ collection: 'documents', where: by, ...base }),
     payload.find({ collection: 'listings', where: { owner: { equals: contactId } }, ...base }),
+    payload.find({ collection: 'applications', where: by, ...base }),
   ])
   return {
     exportedAt: new Date().toISOString(),
@@ -23,6 +24,7 @@ export async function exportContactData(req: PayloadRequest, contactId: number |
     activities: activities.docs,
     searchProfiles: searchProfiles.docs,
     tasks: tasks.docs,
+    applications: applications.docs.map(({ token: _t, ...a }) => a),
     documents: documents.docs.map((d) => ({ id: d.id, title: d.title, type: d.type, filename: d.filename })),
     ownedListings: ownedListings.docs.map((l) => ({ id: l.id, referenceNumber: l.referenceNumber, title: l.title })),
   }
@@ -65,6 +67,7 @@ export async function eraseContact(req: PayloadRequest, contactId: number | stri
   await payload.update({ collection: 'viewings', where: by, data: { notes: null, feedback: { comment: null } }, ...common })
   await payload.update({ collection: 'activities', where: by, data: { body: null }, ...common })
   await payload.delete({ collection: 'search-profiles', where: by, ...common })
+  await payload.delete({ collection: 'applications', where: by, ...common })
   await payload.delete({ collection: 'documents', where: by, ...common })
   return { ok: true as const }
 }

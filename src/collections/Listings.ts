@@ -4,6 +4,7 @@ import { L, opts } from '../i18n/config'
 import { slugify } from '../lib/slug'
 import { CONDITIONS, ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
 import { generateSlotsEndpoint } from '../endpoints/booking'
+import { applicantsEndpoint, decideApplicantsEndpoint } from '../endpoints/applications'
 import { exposeEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
 export { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES }
@@ -24,7 +25,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -453,6 +454,10 @@ export const Listings: CollectionConfig = {
           ],
         },
         {
+          label: L('Bewerber', 'Applicants'),
+          fields: [{ name: 'applicantRanking', type: 'ui', admin: { components: { Field: '@/components/ApplicantRanking' } } }],
+        },
+        {
           label: L('Intern', 'Internal'),
           fields: [
             {
@@ -613,6 +618,19 @@ export const Listings: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: L('Interessenten buchen freie Termine selbst auf der Website.', 'Prospects book free slots themselves on the website.'),
+      },
+    },
+    {
+      name: 'acceptApplications',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Online-Bewerbung (Selbstauskunft)', 'Online applications (self-disclosure)'),
+      admin: {
+        position: 'sidebar',
+        description: L(
+          'Interessenten können sich auf der Website selbst bewerben. Sonst nur per Einladung aus der Anfrage.',
+          'Prospects can apply on the website. Otherwise by invitation from the lead only.',
+        ),
       },
     },
     { name: 'featured', type: 'checkbox', defaultValue: false, label: L('Hervorheben (Startseite)', 'Featured (home page)'), admin: { position: 'sidebar' } },

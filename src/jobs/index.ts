@@ -1,6 +1,7 @@
 import type { JobsConfig } from 'payload'
 import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
+import { purgeApplications } from '../services/applications'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
 import { runViewingReminders } from '../services/booking'
@@ -121,8 +122,14 @@ export const jobs: JobsConfig = {
       slug: 'gdprRetention',
       label: 'GDPR retention',
       schedule: [{ cron: '0 0 3 1 * *', queue: 'default' }],
-      outputSchema: [{ name: 'anonymised', type: 'number' }],
-      handler: async ({ req }) => ({ output: await runRetention(req) }),
+      outputSchema: [
+        { name: 'anonymised', type: 'number' },
+        { name: 'applicationsDeleted', type: 'number' },
+      ],
+      handler: async ({ req }) => {
+        const { deleted } = await purgeApplications(req)
+        return { output: { ...(await runRetention(req)), applicationsDeleted: deleted } }
+      },
     },
     {
       slug: 'ownerReports',

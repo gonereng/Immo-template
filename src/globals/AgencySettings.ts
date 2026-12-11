@@ -106,6 +106,19 @@ export const AgencySettings: GlobalConfig = {
               ]),
             },
             {
+              name: 'applicationRetentionMonths',
+              type: 'number',
+              defaultValue: 6,
+              min: 0,
+              label: L('Aufbewahrung abgelehnter Bewerbungen (Monate)', 'Retention of rejected applications (months)'),
+              admin: {
+                description: L(
+                  'Abgesagte, zurückgezogene und nie ausgefüllte Selbstauskünfte werden danach samt Unterlagen gelöscht. 0 = aus.',
+                  'Rejected, withdrawn and never completed self-disclosures are deleted with their documents after this period. 0 = off.',
+                ),
+              },
+            },
+            {
               name: 'dataRetentionMonths',
               type: 'number',
               defaultValue: 24,

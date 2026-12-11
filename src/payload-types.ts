@@ -79,6 +79,7 @@ export interface Config {
     activities: Activity;
     messages: Message;
     valuations: Valuation;
+    applications: Application;
     'market-prices': MarketPrice;
     'email-templates': EmailTemplate;
     portals: Portal;
@@ -124,6 +125,7 @@ export interface Config {
     activities: ActivitiesSelect<false> | ActivitiesSelect<true>;
     messages: MessagesSelect<false> | MessagesSelect<true>;
     valuations: ValuationsSelect<false> | ValuationsSelect<true>;
+    applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
     'market-prices': MarketPricesSelect<false> | MarketPricesSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
@@ -387,6 +389,10 @@ export interface Listing {
    * Prospects book free slots themselves on the website.
    */
   onlineBooking?: boolean | null;
+  /**
+   * Prospects can apply on the website. Otherwise by invitation from the lead only.
+   */
+  acceptApplications?: boolean | null;
   featured?: boolean | null;
   publishedAt?: string | null;
   portalStatus?: {
@@ -460,6 +466,10 @@ export interface Document {
         | 'declarationOfDivision'
         | 'protocol'
         | 'identity'
+        | 'incomeProof'
+        | 'creditReport'
+        | 'rentClearance'
+        | 'financingProof'
         | 'other'
       )
     | null;
@@ -994,6 +1004,71 @@ export interface Valuation {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "applications".
+ */
+export interface Application {
+  id: number;
+  label?: string | null;
+  listing: number | Listing;
+  contact: number | Contact;
+  lead?: (number | null) | Lead;
+  adults?: number | null;
+  children?: number | null;
+  moveInDate?: string | null;
+  employment?:
+    | ('employed' | 'civilServant' | 'selfEmployed' | 'retired' | 'apprentice' | 'student' | 'unemployed' | 'other')
+    | null;
+  employer?: string | null;
+  employedSince?: string | null;
+  netIncome?: number | null;
+  probation?: boolean | null;
+  pets?: boolean | null;
+  petsDetails?: string | null;
+  smoker?: boolean | null;
+  currentLandlord?: string | null;
+  rentArrears?: boolean | null;
+  insolvency?: boolean | null;
+  equity?: number | null;
+  financingConfirmed?: boolean | null;
+  cashPurchase?: boolean | null;
+  message?: string | null;
+  /**
+   * Uploaded by the applicant (private)
+   */
+  documents?: (number | Document)[] | null;
+  rentToIncome?: number | null;
+  scoreDetails?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  notes?: string | null;
+  status: 'invited' | 'submitted' | 'shortlisted' | 'accepted' | 'rejected' | 'withdrawn';
+  /**
+   * A guide, not an automatic decision
+   */
+  score?: number | null;
+  marketingType?: ('rent' | 'sale') | null;
+  assignedTo?: (number | null) | User;
+  invitedAt?: string | null;
+  submittedAt?: string | null;
+  decidedAt?: string | null;
+  decisionSentAt?: string | null;
+  consent?: {
+    given?: boolean | null;
+    date?: string | null;
+    ip?: string | null;
+  };
+  token?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Average prices per m² (sale: €/m², rent: €/m² net cold per month). The postal code may be complete (10115) or a prefix (101, 10).
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1226,6 +1301,10 @@ export interface PayloadLockedDocument {
         value: number | Valuation;
       } | null)
     | ({
+        relationTo: 'applications';
+        value: number | Application;
+      } | null)
+    | ({
         relationTo: 'market-prices';
         value: number | MarketPrice;
       } | null)
@@ -1408,6 +1487,7 @@ export interface ListingsSelect<T extends boolean = true> {
   agent?: T;
   publishTo?: T;
   onlineBooking?: T;
+  acceptApplications?: T;
   featured?: T;
   publishedAt?: T;
   portalStatus?: T;
@@ -1680,6 +1760,56 @@ export interface ValuationsSelect<T extends boolean = true> {
   lead?: T;
   assignedTo?: T;
   source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "applications_select".
+ */
+export interface ApplicationsSelect<T extends boolean = true> {
+  label?: T;
+  listing?: T;
+  contact?: T;
+  lead?: T;
+  adults?: T;
+  children?: T;
+  moveInDate?: T;
+  employment?: T;
+  employer?: T;
+  employedSince?: T;
+  netIncome?: T;
+  probation?: T;
+  pets?: T;
+  petsDetails?: T;
+  smoker?: T;
+  currentLandlord?: T;
+  rentArrears?: T;
+  insolvency?: T;
+  equity?: T;
+  financingConfirmed?: T;
+  cashPurchase?: T;
+  message?: T;
+  documents?: T;
+  rentToIncome?: T;
+  scoreDetails?: T;
+  notes?: T;
+  status?: T;
+  score?: T;
+  marketingType?: T;
+  assignedTo?: T;
+  invitedAt?: T;
+  submittedAt?: T;
+  decidedAt?: T;
+  decisionSentAt?: T;
+  consent?:
+    | T
+    | {
+        given?: T;
+        date?: T;
+        ip?: T;
+      };
+  token?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1988,6 +2118,10 @@ export interface AgencySetting {
   leadAutoReply?: boolean | null;
   valuationResult?: ('range' | 'none') | null;
   /**
+   * Rejected, withdrawn and never completed self-disclosures are deleted with their documents after this period. 0 = off.
+   */
+  applicationRetentionMonths?: number | null;
+  /**
    * Contacts without activity, listings or active search profiles are anonymised monthly after this period. 0 = off.
    */
   dataRetentionMonths?: number | null;
@@ -2041,6 +2175,7 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   autoMatchSearchProfiles?: T;
   leadAutoReply?: T;
   valuationResult?: T;
+  applicationRetentionMonths?: T;
   dataRetentionMonths?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2155,6 +2290,7 @@ export interface TaskGdprRetention {
   input?: unknown;
   output: {
     anonymised?: number | null;
+    applicationsDeleted?: number | null;
   };
 }
 /**

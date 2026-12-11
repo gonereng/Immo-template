@@ -9,6 +9,7 @@ import { syncListingToPortal } from '../../src/services/portalSync'
 import { generateExpose } from '../../src/services/expose'
 import { listingFixture } from '../fixtures'
 import { relId } from '../../src/lib/http'
+import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
 let admin: User
@@ -16,7 +17,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -445,5 +446,83 @@ describe('online valuation', () => {
     expect(v.estimate?.pricePerSqm).toBeGreaterThan(5900)
     expect(v.estimate?.value).toBeGreaterThan(400_000)
     expect(v.label).toContain('99437')
+  })
+})
+
+describe('applications (self-disclosure + shortlist)', () => {
+  it('invites by token, scores submissions, ranks them and sends the decisions', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: {
+        ...baseListing(),
+        title: 'Mietwohnung Bewerbung',
+        marketingType: 'rent',
+        status: 'active',
+        agent: agentA.id,
+        prices: { coldRent: 800, additionalCosts: 150, heatingCosts: 50 },
+        areas: { ...baseListing().areas, rooms: 3 },
+      } as any,
+      context: { skipSync: true, skipMatching: true },
+    })
+    expect(listing.prices?.totalRent).toBe(1000)
+    const mk = async (email: string, lang: 'de' | 'en') => {
+      const c = await payload.create({ collection: 'contacts', data: { lastName: email.split('@')[0], email, preferredLanguage: lang } })
+      const l = await payload.create({ collection: 'leads', data: { contact: c.id, listing: listing.id, type: 'rent', status: 'viewing' }, context: { skipNotifications: true } })
+      return { c, l }
+    }
+    const good = await mk('good@test.dev', 'en')
+    const weak = await mk('weak@test.dev', 'de')
+    const jobsBefore = (await payload.count({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).totalDocs
+
+    const invGood = await inviteApplicant(req, { listing: listing.id, contact: good.c.id, lead: good.l.id })
+    const invAgain = await inviteApplicant(req, { listing: listing.id, contact: good.c.id, lead: good.l.id })
+    expect(invAgain.reused).toBe(true)
+    expect(invAgain.application.id).toBe(invGood.application.id)
+    expect(relId(invGood.application.assignedTo)).toBe(agentA.id)
+    expect(invGood.url).toContain(`/api/public/applications/${invGood.application.token}/form?locale=en`)
+    const invWeak = await inviteApplicant(req, { listing: listing.id, contact: weak.c.id, lead: weak.l.id })
+
+    const tokenGood = invGood.application.token!
+    const doc = await addApplicationDocument(req, tokenGood, { name: 'Gehalt <1>.pdf', mimetype: 'application/pdf', data: Buffer.from('%PDF-1.4 test') }, 'incomeProof')
+    expect(doc.type).toBe('incomeProof')
+    expect(doc.name).toBe('Gehalt _1_.pdf')
+    await expect(addApplicationDocument(req, tokenGood, { name: 'x.exe', mimetype: 'application/x-msdownload', data: Buffer.from('MZ') }, 'other')).rejects.toThrow(/Only PDF/)
+
+    const subGood = await submitApplication(req, tokenGood, { adults: 2, netIncome: 4000, employment: 'employed', moveInDate: '2027-01-01' }, { ip: '127.0.0.1' })
+    expect(subGood.status).toBe('submitted')
+    expect(subGood.rentToIncome).toBe(0.25)
+    expect(subGood.consent?.given).toBe(true)
+    const subWeak = await submitApplication(req, invWeak.application.token!, { adults: 1, netIncome: 2000, employment: 'student' })
+    expect(subWeak.score!).toBeLessThan(subGood.score!)
+    await expect(submitApplication(req, 'x'.repeat(32), {})).rejects.toThrow(/Invalid link/)
+
+    const ranked = await rankApplicants(req, listing.id)
+    expect(ranked.map((r) => r.id)).toEqual([subGood.id, subWeak.id])
+    expect(ranked[0]).toMatchObject({ rank: 1, documents: 1, persons: 2 })
+    expect(ranked[1].flags).toContain('highRentToIncome')
+
+    const res = await decideApplicants(req, listing.id, { accept: [subGood.id], rejectOthers: true })
+    expect(res).toMatchObject({ accepted: [subGood.id], rejected: [subWeak.id], emailed: 2 })
+    const leadGood = await payload.findByID({ collection: 'leads', id: good.l.id })
+    const leadWeak = await payload.findByID({ collection: 'leads', id: weak.l.id })
+    expect(leadGood.status).toBe('offer')
+    expect(leadWeak.status).toBe('lost')
+    // closed applications can't be changed any more
+    await expect(submitApplication(req, invWeak.application.token!, { adults: 3 })).rejects.toThrow(/no longer/)
+    // 3 invites (the repeated one is sent again) + 2 agent notifications + 2 decisions
+    const jobsAfter = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } }, limit: 100, sort: '-createdAt' })
+    expect(jobsAfter.totalDocs - jobsBefore).toBe(7)
+    const subjects = jobsAfter.docs.map((j: any) => j.input.subject)
+    expect(subjects).toEqual(expect.arrayContaining(['Good news: "Mietwohnung Bewerbung"', 'Ihre Bewerbung für „Mietwohnung Bewerbung“']))
+
+    // retention: rejected applications older than the retention period are deleted with their files
+    await payload.update({ collection: 'applications', id: subWeak.id, data: { decidedAt: '2020-01-01T00:00:00.000Z' } })
+    await payload.update({ collection: 'applications', id: subGood.id, data: { decidedAt: '2020-01-01T00:00:00.000Z' } })
+    const purged = await purgeApplications(req)
+    expect(purged.deleted).toBe(1)
+    expect((await payload.count({ collection: 'applications', where: { listing: { equals: listing.id } } })).totalDocs).toBe(1)
+    expect((await payload.count({ collection: 'documents', where: { id: { equals: doc.id } } })).totalDocs).toBe(1)
   })
 })

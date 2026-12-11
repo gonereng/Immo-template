@@ -188,6 +188,9 @@ Extra staff endpoints:
 | `POST /api/listings/:id/sync` | Queue a portal sync now |
 | `GET /api/listings/:id/owner-report?from=&to=&locale=&format=html\|json` | Preview the owner report |
 | `POST /api/listings/:id/owner-report/send` | E-mail the owner report now; body `{ "from"?, "to"? }` |
+| `GET /api/listings/:id/applicants?all=true` | Applicants ranked by score |
+| `POST /api/listings/:id/applicants/decide` | Body `{ "accept": [ids], "shortlist": [ids], "reject": [ids], "rejectOthers": false, "notify": true }` |
+| `POST /api/leads/:id/invite-application` | Create the self-disclosure and e-mail the link; body `{ "send": true }` |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
@@ -281,6 +284,26 @@ Request: `{ firstName, lastName, email, phone?, consent: true, locale?, marketin
 
 ---
 
+## Applicants: self-disclosure & shortlist
+
+For popular rentals (and serious buyers) the agent collects a **self-disclosure** (*Mieterselbstauskunft*) online instead of on paper:
+
+1. **Invite:** *Request self-disclosure* on a lead (sidebar) creates an **application** and e-mails a private link in the contact's language. Or switch on **Online applications** on a listing: the website then sends `POST /api/public/listings/:slug/apply` (`{ firstName?, lastName, email, phone?, consent: true, locale? }`) and the link goes to that e-mail address (so it is verified).
+2. **Fill in:** household, move-in date, employment, net income, pets, rent arrears / insolvency (rentals) or equity, financing confirmation and cash purchase (sales), plus document uploads (proof of income, SCHUFA report, rent clearance, ID, financing confirmation; PDF/JPG/PNG/WebP/HEIC, max. 10 MB, 12 files). Uploads are stored in the private *Documents* collection. The applicant can save a draft and change the data until a decision is made.
+3. **Score (0–100):** rentals: rent-to-income ratio (≤ 30 % = full points), employment, documents, household size vs. rooms, move-in date vs. availability, pets; sales: financing, equity share, documents. Rent arrears and insolvency deduct points. The score is a **guide, not a decision**: the agent decides (GDPR Art. 22). Don't ask for anything the AGG forbids (origin, religion, …).
+4. **Shortlist:** the listing's **Applicants** tab ranks submissions and lets you shortlist, accept, reject, or *accept and reject all others*. Acceptances and rejections are e-mailed in each applicant's language, and the leads move to *offer* or *lost*.
+5. **Deletion:** rejected, withdrawn and never-completed applications are deleted with their files after *Settings → Agency → Retention of rejected applications* (default 6 months). GDPR erase removes them right away.
+
+The website can build its own form with the JSON API, or simply link to the **built-in form** (`/api/public/applications/:token/form?locale=en`). Set `APPLICATION_FORM_URL=https://www.agency.de/{locale}/bewerbung/{token}` to send applicants to your Astro page instead.
+
+| Method & path | |
+|---|---|
+| `GET /api/public/applications/:token?locale=` | Form state: listing summary, applicant name, saved values, uploaded documents, options |
+| `POST /api/public/applications/:token` | Save (`final: false`) or submit; JSON with the fields above and `consent: true` |
+| `POST /api/public/applications/:token/documents` | `multipart/form-data`: `file`, `type` (`incomeProof`, `creditReport`, `rentClearance`, `identity`, `financingProof`, `other`) |
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
@@ -309,7 +332,7 @@ They run in Payload's job queue (stored in Postgres):
 | `matchSearchProfiles` | A listing becomes active |
 | `matchProfile` | A search profile is created or its criteria change |
 | `sendEmail` | All e-mails (retried if SMTP is down) |
-| `gdprRetention` | 1st of every month, 03:00 |
+| `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications) |
 
 On a **long-running server** (Docker or a VPS) the queue runs every minute automatically.
 On **serverless** hosting (Vercel), set `JOBS_AUTORUN=false` and `CRON_SECRET`, and have a cron call

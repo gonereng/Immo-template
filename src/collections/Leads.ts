@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 import { assignedOrUnassigned, deleteAdminOnly, staff } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { relId } from '../lib/http'
+import { inviteApplicationEndpoint } from '../endpoints/applications'
 import { logActivity } from '../services/activity'
 import { notifyNewLead, sendLeadAcknowledgement } from '../services/notifications'
 
@@ -37,6 +38,7 @@ export const Leads: CollectionConfig = {
     defaultColumns: ['subject', 'contact', 'listing', 'status', 'source', 'assignedTo', 'createdAt'],
     group: L('CRM', 'CRM'),
   },
+  endpoints: [inviteApplicationEndpoint],
   access: {
     read: assignedOrUnassigned(),
     create: staff,
@@ -162,6 +164,11 @@ export const Leads: CollectionConfig = {
       name: 'composeEmail',
       type: 'ui',
       admin: { components: { Field: '@/components/ComposeEmail' } },
+    },
+    {
+      name: 'inviteApplication',
+      type: 'ui',
+      admin: { position: 'sidebar', components: { Field: '@/components/InviteApplication' } },
     },
     {
       name: 'messages',

@@ -5,6 +5,7 @@ import * as migration_20261211_210216_calendar_sync from './20261211_210216_cale
 import * as migration_20261211_210722_online_booking from './20261211_210722_online_booking';
 import * as migration_20261211_211233_crm_email from './20261211_211233_crm_email';
 import * as migration_20261211_212022_valuations from './20261211_212022_valuations';
+import * as migration_20261211_212656_applications from './20261211_212656_applications';
 
 export const migrations = [
   {
@@ -40,6 +41,11 @@ export const migrations = [
   {
     up: migration_20261211_212022_valuations.up,
     down: migration_20261211_212022_valuations.down,
-    name: '20261211_212022_valuations'
+    name: '20261211_212022_valuations',
+  },
+  {
+    up: migration_20261211_212656_applications.up,
+    down: migration_20261211_212656_applications.down,
+    name: '20261211_212656_applications'
   },
 ];

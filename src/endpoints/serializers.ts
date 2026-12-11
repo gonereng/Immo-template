@@ -68,6 +68,7 @@ export function publicListingDetail(l: Listing, locale: Locale, agent?: User | n
     otherInformation: l.otherInformation ?? null,
     machineTranslated: l.translationStatus === 'machine',
     onlineBooking: Boolean(l.onlineBooking),
+    acceptApplications: Boolean(l.acceptApplications),
     address: {
       street: l.address?.street ?? null,
       houseNumber: l.address?.houseNumber ?? null,
