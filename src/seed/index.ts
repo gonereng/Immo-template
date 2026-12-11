@@ -27,7 +27,7 @@ async function main() {
   const log = (m: string) => payload.logger.info(`[seed] ${m}`)
 
   if (fresh) {
-    for (const c of ['messages', 'email-templates', 'valuations', 'market-prices', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
+    for (const c of ['messages', 'invoices', 'deals', 'applications', 'documents', 'email-templates', 'valuations', 'market-prices', 'activities', 'tasks', 'viewings', 'viewing-slots', 'calendar-busy', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'media'] as const) {
       await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
     }
     await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } }, overrideAccess: true })
@@ -67,6 +67,11 @@ async function main() {
       technicalEmail: 'it@example.com',
       consentText: 'Ich willige ein, dass meine Angaben zur Bearbeitung meiner Anfrage gespeichert und verarbeitet werden.',
       defaultBuyerCommission: '3,57 % inkl. MwSt.',
+      vatId: 'DE123456789',
+      taxNumber: '30/123/45678',
+      bankName: 'Musterbank Berlin',
+      iban: 'DE02 1001 0010 0006 8201 01',
+      bic: 'PBNKDEFF',
     },
   })
   await payload.updateGlobal({

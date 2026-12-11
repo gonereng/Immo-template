@@ -191,6 +191,11 @@ Extra staff endpoints:
 | `GET /api/listings/:id/applicants?all=true` | Applicants ranked by score |
 | `POST /api/listings/:id/applicants/decide` | Body `{ "accept": [ids], "shortlist": [ids], "reject": [ids], "rejectOthers": false, "notify": true }` |
 | `POST /api/leads/:id/invite-application` | Create the self-disclosure and e-mail the link; body `{ "send": true }` |
+| `POST /api/leads/:id/deal` | Open (or find) the deal for a lead |
+| `POST /api/deals/:id/invoices` | Draft commission invoices; body `{ "parties": ["buyer", "seller"] }` |
+| `GET /api/invoices/:id/pdf` | Invoice PDF (drafts are marked *draft*) |
+| `POST /api/invoices/:id/send` | Issue (assigns the number) and e-mail with the PDF; body `{ "to"? }` |
+| `POST /api/invoices/:id/cancel` | Cancel: creates a cancellation invoice |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
@@ -304,6 +309,24 @@ The website can build its own form with the JSON API, or simply link to the **bu
 
 ---
 
+## Deals, commission & invoices
+
+A **deal** (*Vorgang*) follows a sale or letting from the first offer to the handover. Open it from a lead (*Open deal* in the sidebar) or create it under *CRM → Deals*.
+
+- **Offers:** every offer and counter-offer with amount, conditions and status. The accepted offer becomes the agreed price.
+- **Process:** reservation (date, until, fee), notary (office, draft sent, signing appointment), contract and handover dates, and a **checklist** prefilled for sales (financing, AML identity check, notary documents, 14-day draft rule, …) or lettings.
+- **Status sync:** *reserved / notary / signed* reserve the listing (portals show it as reserved), *completed* sets it to sold or rented (and removes it from the portals), *cancelled* makes it active again if no other deal holds it. The lead moves to *offer* and finally *won*.
+- **Commission:** sale as % of the price (net), letting as number of monthly cold rents. Net amounts are calculated. The deal **refuses to save** a split that breaks **§ 656c BGB** (apartment or house sold to a consumer: both sides pay the same share) or **§ 656d BGB** (buyer-only commission); untick *buyer is a consumer* for business buyers. Letting with a tenant commission shows a warning (*Bestellerprinzip*). This is a safety net, not legal advice.
+
+**Invoices** (*CRM → Invoices*):
+
+- *Create commission invoices* on the deal makes drafts for buyer/tenant and seller/landlord in each contact's language (DE/EN), with the address taken from the contact.
+- *Issue & send* assigns the next number (`RE-2027-0001`, per year, prefix in *Settings → Agency → Invoices*; drafts don't use numbers), sets the due date from the payment term and e-mails the PDF. The PDF has the details § 14 UStG asks for: your name and address, tax number / VAT ID, invoice and service date, number, net, VAT per rate, gross, bank details.
+- Issued invoices can't be edited: **cancel** them, which creates a cancellation invoice with negative amounts, then issue a new one.
+- Record **payments**: the status changes to *partially paid* or *paid*. Overdue invoices are marked daily and the agent gets a reminder task.
+
+---
+
 ## Portal sync
 
 1. **Settings → Agency settings → Portals**: enter your OpenImmo provider ID.
@@ -332,6 +355,7 @@ They run in Payload's job queue (stored in Postgres):
 | `matchSearchProfiles` | A listing becomes active |
 | `matchProfile` | A search profile is created or its criteria change |
 | `sendEmail` | All e-mails (retried if SMTP is down) |
+| `invoiceOverdue` | Daily 06:10: marks overdue invoices and creates a reminder task |
 | `gdprRetention` | 1st of every month, 03:00 (also deletes old rejected applications) |
 
 On a **long-running server** (Docker or a VPS) the queue runs every minute automatically.

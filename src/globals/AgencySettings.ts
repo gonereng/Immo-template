@@ -73,6 +73,28 @@ export const AgencySettings: GlobalConfig = {
           ],
         },
         {
+          label: L('Rechnungen', 'Invoices'),
+          fields: [
+            {
+              type: 'row',
+              fields: [
+                { name: 'invoicePrefix', type: 'text', defaultValue: 'RE', label: L('Nummernkreis-Präfix', 'Number prefix'), admin: { description: 'RE → RE-2027-0001' } },
+                { name: 'paymentTermDays', type: 'number', defaultValue: 14, min: 0, label: L('Zahlungsziel (Tage)', 'Payment term (days)') },
+                { name: 'taxNumber', type: 'text', label: L('Steuernummer', 'Tax number') },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                { name: 'bankName', type: 'text', label: L('Bank', 'Bank') },
+                { name: 'iban', type: 'text', label: 'IBAN' },
+                { name: 'bic', type: 'text', label: 'BIC' },
+              ],
+            },
+            { name: 'invoiceFooter', type: 'textarea', localized: true, label: L('Zusatztext auf Rechnungen', 'Extra text on invoices') },
+          ],
+        },
+        {
           label: L('Portale', 'Portals'),
           fields: [
             { name: 'openimmoProviderId', type: 'text', label: L('OpenImmo-Anbieternummer', 'OpenImmo provider ID') },

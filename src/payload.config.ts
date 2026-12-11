@@ -21,6 +21,8 @@ import { EmailTemplates } from './collections/EmailTemplates'
 import { Messages } from './collections/Messages'
 import { Valuations } from './collections/Valuations'
 import { Applications } from './collections/Applications'
+import { Deals } from './collections/Deals'
+import { Invoices } from './collections/Invoices'
 import { MarketPrices } from './collections/MarketPrices'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
@@ -87,6 +89,8 @@ export default buildConfig({
     Messages,
     Valuations,
     Applications,
+    Deals,
+    Invoices,
     MarketPrices,
     EmailTemplates,
     Portals,

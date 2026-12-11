@@ -2,6 +2,7 @@ import type { JobsConfig } from 'payload'
 import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
 import { purgeApplications } from '../services/applications'
+import { generateInvoicePdf, runInvoiceOverdue } from '../services/invoices'
 import { runOwnerReports } from '../services/ownerReport'
 import { importAllExternalCalendars } from '../services/calendar'
 import { runViewingReminders } from '../services/booking'
@@ -80,6 +81,7 @@ export const jobs: JobsConfig = {
         { name: 'messageRecordId', type: 'number' },
         { name: 'exposeListingId', type: 'number' },
         { name: 'exposeLocale', type: 'text' },
+        { name: 'invoiceId', type: 'number' },
       ],
       handler: async ({ input, req }) => {
         const mail = input as unknown as QueuedEmail
@@ -89,6 +91,11 @@ export const jobs: JobsConfig = {
             const locale = resolveLocale(mail.exposeLocale)
             const pdf = await generateExpose(req, mail.exposeListingId, locale, { trusted: true })
             attachments.push({ filename: `expose-${mail.exposeListingId}-${locale}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' })
+          }
+          if (mail.invoiceId) {
+            const pdf = await generateInvoicePdf(req, mail.invoiceId)
+            const inv = await req.payload.findByID({ collection: 'invoices', id: mail.invoiceId, depth: 0, overrideAccess: true, req })
+            attachments.push({ filename: `${inv.number ?? `invoice-${inv.id}`}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' })
           }
           const info = (await req.payload.sendEmail({
             to: mail.to,
@@ -130,6 +137,17 @@ export const jobs: JobsConfig = {
         const { deleted } = await purgeApplications(req)
         return { output: { ...(await runRetention(req)), applicationsDeleted: deleted } }
       },
+    },
+    {
+      slug: 'invoiceOverdue',
+      label: 'Overdue invoices',
+      // daily 06:10
+      schedule: [{ cron: '0 10 6 * * *', queue: 'default' }],
+      outputSchema: [
+        { name: 'overdue', type: 'number' },
+        { name: 'tasks', type: 'number' },
+      ],
+      handler: async ({ req }) => ({ output: await runInvoiceOverdue(req) }),
     },
     {
       slug: 'ownerReports',

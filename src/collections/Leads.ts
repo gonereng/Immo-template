@@ -3,6 +3,7 @@ import { assignedOrUnassigned, deleteAdminOnly, staff } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { relId } from '../lib/http'
 import { inviteApplicationEndpoint } from '../endpoints/applications'
+import { createDealFromLeadEndpoint } from '../endpoints/deals'
 import { logActivity } from '../services/activity'
 import { notifyNewLead, sendLeadAcknowledgement } from '../services/notifications'
 
@@ -38,7 +39,7 @@ export const Leads: CollectionConfig = {
     defaultColumns: ['subject', 'contact', 'listing', 'status', 'source', 'assignedTo', 'createdAt'],
     group: L('CRM', 'CRM'),
   },
-  endpoints: [inviteApplicationEndpoint],
+  endpoints: [inviteApplicationEndpoint, createDealFromLeadEndpoint],
   access: {
     read: assignedOrUnassigned(),
     create: staff,
@@ -168,7 +169,7 @@ export const Leads: CollectionConfig = {
     {
       name: 'inviteApplication',
       type: 'ui',
-      admin: { position: 'sidebar', components: { Field: '@/components/InviteApplication' } },
+      admin: { position: 'sidebar', components: { Field: '@/components/LeadActions' } },
     },
     {
       name: 'messages',

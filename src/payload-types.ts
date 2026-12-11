@@ -80,6 +80,8 @@ export interface Config {
     messages: Message;
     valuations: Valuation;
     applications: Application;
+    deals: Deal;
+    invoices: Invoice;
     'market-prices': MarketPrice;
     'email-templates': EmailTemplate;
     portals: Portal;
@@ -111,6 +113,9 @@ export interface Config {
     'viewing-slots': {
       bookings: 'viewings';
     };
+    deals: {
+      invoices: 'invoices';
+    };
   };
   collectionsSelect: {
     listings: ListingsSelect<false> | ListingsSelect<true>;
@@ -126,6 +131,8 @@ export interface Config {
     messages: MessagesSelect<false> | MessagesSelect<true>;
     valuations: ValuationsSelect<false> | ValuationsSelect<true>;
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
+    deals: DealsSelect<false> | DealsSelect<true>;
+    invoices: InvoicesSelect<false> | InvoicesSelect<true>;
     'market-prices': MarketPricesSelect<false> | MarketPricesSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     portals: PortalsSelect<false> | PortalsSelect<true>;
@@ -163,6 +170,7 @@ export interface Config {
       matchProfile: TaskMatchProfile;
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
+      invoiceOverdue: TaskInvoiceOverdue;
       ownerReports: TaskOwnerReports;
       calendarImport: TaskCalendarImport;
       viewingReminders: TaskViewingReminders;
@@ -1069,6 +1077,137 @@ export interface Application {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deals".
+ */
+export interface Deal {
+  id: number;
+  title?: string | null;
+  listing: number | Listing;
+  buyer: number | Contact;
+  seller?: (number | null) | Contact;
+  lead?: (number | null) | Lead;
+  application?: (number | null) | Application;
+  offers?:
+    | {
+        amount: number;
+        date?: string | null;
+        from?: ('buyer' | 'seller') | null;
+        status?: ('open' | 'accepted' | 'rejected' | 'withdrawn') | null;
+        validUntil?: string | null;
+        conditions?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Empty = from the accepted offer or the listing price
+   */
+  agreedPrice?: number | null;
+  reservation?: {
+    date?: string | null;
+    until?: string | null;
+    fee?: number | null;
+  };
+  notary?: {
+    name?: string | null;
+    contact?: string | null;
+    draftSentAt?: string | null;
+    appointment?: string | null;
+  };
+  contractDate?: string | null;
+  handoverDate?: string | null;
+  checklist?:
+    | {
+        done?: boolean | null;
+        item: string;
+        dueDate?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  cancelReason?: string | null;
+  commission?: {
+    basis?: string | null;
+    buyerIsConsumer?: boolean | null;
+    /**
+     * Sale: % of price, net (3 = 3.57 % incl. VAT). Rent: number of cold rents.
+     */
+    buyerShare?: number | null;
+    sellerShare?: number | null;
+    vatRate?: number | null;
+    buyerNet?: number | null;
+    sellerNet?: number | null;
+    totalNet?: number | null;
+    warnings?: string | null;
+  };
+  invoices?: {
+    docs?: (number | Invoice)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  status: 'negotiation' | 'reserved' | 'notary' | 'signed' | 'completed' | 'cancelled';
+  marketingType?: ('sale' | 'rent') | null;
+  agent?: (number | null) | User;
+  completedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "invoices".
+ */
+export interface Invoice {
+  id: number;
+  label?: string | null;
+  /**
+   * Assigned when issued
+   */
+  number?: string | null;
+  kind?: ('invoice' | 'cancellation') | null;
+  language?: ('de' | 'en') | null;
+  deal?: (number | null) | Deal;
+  recipient: number | Contact;
+  cancels?: (number | null) | Invoice;
+  /**
+   * Empty = from the contact
+   */
+  recipientAddress?: string | null;
+  issueDate?: string | null;
+  serviceDate?: string | null;
+  dueDate?: string | null;
+  intro?: string | null;
+  items?:
+    | {
+        description: string;
+        quantity?: number | null;
+        unitPrice: number;
+        vatRate?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  totals?: {
+    net?: number | null;
+    vat?: number | null;
+    gross?: number | null;
+  };
+  payments?:
+    | {
+        date: string;
+        amount: number;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  notes?: string | null;
+  status: 'draft' | 'issued' | 'partiallyPaid' | 'paid' | 'overdue' | 'cancelled';
+  paid?: number | null;
+  agent?: (number | null) | User;
+  sentAt?: string | null;
+  cancelledBy?: (number | null) | Invoice;
+  reminderTaskAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Average prices per m² (sale: €/m², rent: €/m² net cold per month). The postal code may be complete (10115) or a prefix (101, 10).
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1180,6 +1319,7 @@ export interface PayloadJob {
           | 'matchProfile'
           | 'sendEmail'
           | 'gdprRetention'
+          | 'invoiceOverdue'
           | 'ownerReports'
           | 'calendarImport'
           | 'viewingReminders'
@@ -1224,6 +1364,7 @@ export interface PayloadJob {
         | 'matchProfile'
         | 'sendEmail'
         | 'gdprRetention'
+        | 'invoiceOverdue'
         | 'ownerReports'
         | 'calendarImport'
         | 'viewingReminders'
@@ -1303,6 +1444,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'applications';
         value: number | Application;
+      } | null)
+    | ({
+        relationTo: 'deals';
+        value: number | Deal;
+      } | null)
+    | ({
+        relationTo: 'invoices';
+        value: number | Invoice;
       } | null)
     | ({
         relationTo: 'market-prices';
@@ -1815,6 +1964,127 @@ export interface ApplicationsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deals_select".
+ */
+export interface DealsSelect<T extends boolean = true> {
+  title?: T;
+  listing?: T;
+  buyer?: T;
+  seller?: T;
+  lead?: T;
+  application?: T;
+  offers?:
+    | T
+    | {
+        amount?: T;
+        date?: T;
+        from?: T;
+        status?: T;
+        validUntil?: T;
+        conditions?: T;
+        id?: T;
+      };
+  agreedPrice?: T;
+  reservation?:
+    | T
+    | {
+        date?: T;
+        until?: T;
+        fee?: T;
+      };
+  notary?:
+    | T
+    | {
+        name?: T;
+        contact?: T;
+        draftSentAt?: T;
+        appointment?: T;
+      };
+  contractDate?: T;
+  handoverDate?: T;
+  checklist?:
+    | T
+    | {
+        done?: T;
+        item?: T;
+        dueDate?: T;
+        id?: T;
+      };
+  cancelReason?: T;
+  commission?:
+    | T
+    | {
+        basis?: T;
+        buyerIsConsumer?: T;
+        buyerShare?: T;
+        sellerShare?: T;
+        vatRate?: T;
+        buyerNet?: T;
+        sellerNet?: T;
+        totalNet?: T;
+        warnings?: T;
+      };
+  invoices?: T;
+  status?: T;
+  marketingType?: T;
+  agent?: T;
+  completedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "invoices_select".
+ */
+export interface InvoicesSelect<T extends boolean = true> {
+  label?: T;
+  number?: T;
+  kind?: T;
+  language?: T;
+  deal?: T;
+  recipient?: T;
+  cancels?: T;
+  recipientAddress?: T;
+  issueDate?: T;
+  serviceDate?: T;
+  dueDate?: T;
+  intro?: T;
+  items?:
+    | T
+    | {
+        description?: T;
+        quantity?: T;
+        unitPrice?: T;
+        vatRate?: T;
+        id?: T;
+      };
+  totals?:
+    | T
+    | {
+        net?: T;
+        vat?: T;
+        gross?: T;
+      };
+  payments?:
+    | T
+    | {
+        date?: T;
+        amount?: T;
+        note?: T;
+        id?: T;
+      };
+  notes?: T;
+  status?: T;
+  paid?: T;
+  agent?: T;
+  sentAt?: T;
+  cancelledBy?: T;
+  reminderTaskAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "market-prices_select".
  */
 export interface MarketPricesSelect<T extends boolean = true> {
@@ -2111,6 +2381,16 @@ export interface AgencySetting {
   listingUrlPattern?: string | null;
   emailSignature?: string | null;
   defaultBuyerCommission?: string | null;
+  /**
+   * RE → RE-2027-0001
+   */
+  invoicePrefix?: string | null;
+  paymentTermDays?: number | null;
+  taxNumber?: string | null;
+  bankName?: string | null;
+  iban?: string | null;
+  bic?: string | null;
+  invoiceFooter?: string | null;
   openimmoProviderId?: string | null;
   openimmoAnid?: string | null;
   technicalEmail?: string | null;
@@ -2169,6 +2449,13 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   listingUrlPattern?: T;
   emailSignature?: T;
   defaultBuyerCommission?: T;
+  invoicePrefix?: T;
+  paymentTermDays?: T;
+  taxNumber?: T;
+  bankName?: T;
+  iban?: T;
+  bic?: T;
+  invoiceFooter?: T;
   openimmoProviderId?: T;
   openimmoAnid?: T;
   technicalEmail?: T;
@@ -2279,6 +2566,7 @@ export interface TaskSendEmail {
     messageRecordId?: number | null;
     exposeListingId?: number | null;
     exposeLocale?: string | null;
+    invoiceId?: number | null;
   };
   output?: unknown;
 }
@@ -2291,6 +2579,17 @@ export interface TaskGdprRetention {
   output: {
     anonymised?: number | null;
     applicationsDeleted?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskInvoiceOverdue".
+ */
+export interface TaskInvoiceOverdue {
+  input?: unknown;
+  output: {
+    overdue?: number | null;
+    tasks?: number | null;
   };
 }
 /**

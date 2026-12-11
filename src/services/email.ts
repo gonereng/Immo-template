@@ -9,6 +9,8 @@ export type QueuedEmail = {
   /** attach the Exposé PDF of this listing (generated when the e-mail is sent) */
   exposeListingId?: number
   exposeLocale?: string
+  /** attach the PDF of this invoice (generated when the e-mail is sent) */
+  invoiceId?: number
   from?: string
   headers?: Record<string, string>
   subject: string

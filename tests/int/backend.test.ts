@@ -9,6 +9,7 @@ import { syncListingToPortal } from '../../src/services/portalSync'
 import { generateExpose } from '../../src/services/expose'
 import { listingFixture } from '../fixtures'
 import { relId } from '../../src/lib/http'
+import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -17,7 +18,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['messages', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['messages', 'invoices', 'deals', 'applications', 'documents', 'activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'calendar-busy', 'viewing-slots', 'email-templates', 'valuations', 'market-prices', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -524,5 +525,91 @@ describe('applications (self-disclosure + shortlist)', () => {
     expect(purged.deleted).toBe(1)
     expect((await payload.count({ collection: 'applications', where: { listing: { equals: listing.id } } })).totalDocs).toBe(1)
     expect((await payload.count({ collection: 'documents', where: { id: { equals: doc.id } } })).totalDocs).toBe(1)
+  })
+})
+
+describe('deals & invoices', () => {
+  it('checks the commission split, syncs statuses, numbers, sends, pays and cancels invoices', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const owner = await payload.create({ collection: 'contacts', data: { firstName: 'Olga', lastName: 'Owner', email: 'owner-deal@test.dev', address: { street: 'Weg 1', postalCode: '10115', city: 'Berlin' } } })
+    const buyer = await payload.create({ collection: 'contacts', data: { firstName: 'Bert', lastName: 'Buyer', email: 'buyer-deal@test.dev', preferredLanguage: 'en' } })
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Deal-Wohnung', status: 'active', propertyType: 'apartment', marketingType: 'sale', owner: owner.id, agent: agentA.id } as any,
+      context: { skipSync: true, skipMatching: true },
+    })
+    const lead = await payload.create({ collection: 'leads', data: { contact: buyer.id, listing: listing.id, type: 'buy', status: 'viewing' }, context: { skipNotifications: true } })
+
+    const bad = await payload
+      .create({ collection: 'deals', data: { listing: listing.id, buyer: buyer.id, commission: { buyerShare: 3, sellerShare: 2 } } as any })
+      .catch((e) => e)
+    expect(bad.data?.errors?.[0]?.message).toContain('656c')
+
+    const deal = await payload.create({
+      collection: 'deals',
+      data: { listing: listing.id, buyer: buyer.id, lead: lead.id, offers: [{ amount: 470_000, status: 'rejected' }, { amount: 480_000, status: 'accepted' }], commission: { buyerShare: 3, sellerShare: 3 } } as any,
+    })
+    expect(deal.agreedPrice).toBe(480_000)
+    expect(deal.commission).toMatchObject({ buyerNet: 14_400, sellerNet: 14_400, totalNet: 28_800 })
+    expect(relId(deal.seller)).toBe(owner.id)
+    expect(relId(deal.agent)).toBe(agentA.id)
+    expect(deal.checklist!.length).toBeGreaterThan(5)
+    expect((await payload.findByID({ collection: 'leads', id: lead.id })).status).toBe('offer')
+
+    await payload.update({ collection: 'deals', id: deal.id, data: { status: 'reserved' } })
+    expect((await payload.findByID({ collection: 'listings', id: listing.id })).status).toBe('reserved')
+
+    const drafts = await createDealInvoices(req, deal.id)
+    expect(drafts).toHaveLength(2)
+    expect(await createDealInvoices(req, deal.id)).toHaveLength(0) // no duplicates
+    const toBuyer = drafts.find((d) => relId(d.recipient) === buyer.id)!
+    const toOwner = drafts.find((d) => relId(d.recipient) === owner.id)!
+    expect(toBuyer.totals).toEqual({ net: 14_400, vat: 2736, gross: 17_136 })
+    expect(toBuyer.language).toBe('en')
+    expect(toOwner.recipientAddress).toBe('Olga Owner\nWeg 1\n10115 Berlin')
+    expect(toBuyer.number).toBeFalsy()
+
+    const year = new Date().getFullYear()
+    const sent = await sendInvoice(req, toBuyer.id)
+    expect(sent.number).toBe(`RE-${year}-0001`)
+    expect(sent.status).toBe('issued')
+    expect(sent.dueDate).toBeTruthy()
+    const sentOwner = await sendInvoice(req, toOwner.id)
+    expect(sentOwner.number).toBe(`RE-${year}-0002`)
+    const mails = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } }, sort: '-createdAt', limit: 2 })
+    expect((mails.docs[1] as any).input).toMatchObject({ invoiceId: toBuyer.id, subject: `Invoice RE-${year}-0001`, to: 'buyer-deal@test.dev' })
+
+    // issued invoices are frozen
+    const frozen = await payload.update({ collection: 'invoices', id: sent.id, data: { items: [{ description: 'x', unitPrice: 1 }] } }).catch((e) => e)
+    expect(frozen.data?.errors?.[0]?.path).toBe('items')
+
+    const part = await payload.update({ collection: 'invoices', id: sent.id, data: { payments: [{ date: new Date().toISOString(), amount: 10_000 }] } })
+    expect(part).toMatchObject({ status: 'partiallyPaid', paid: 10_000 })
+    const full = await payload.update({ collection: 'invoices', id: sent.id, data: { payments: [...part.payments!, { date: new Date().toISOString(), amount: 7136 }] } })
+    expect(full.status).toBe('paid')
+
+    const pdf = Buffer.from(await generateInvoicePdf(req, sent.id))
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+
+    const { cancellation } = await cancelInvoice(req, sentOwner.id)
+    expect(cancellation!.number).toBe(`RE-${year}-0003`)
+    expect(cancellation!.totals?.gross).toBe(-17_136)
+    expect((await payload.findByID({ collection: 'invoices', id: sentOwner.id })).status).toBe('cancelled')
+    await expect(cancelInvoice(req, sentOwner.id)).rejects.toThrow(/Already cancelled/)
+
+    // overdue: one more invoice, due yesterday
+    const late = await payload.create({
+      collection: 'invoices',
+      data: { recipient: owner.id, deal: deal.id, status: 'issued', dueDate: new Date(Date.now() - 86_400_000).toISOString(), items: [{ description: 'Provision', unitPrice: 100 }] } as any,
+    })
+    expect(late.status).toBe('overdue')
+    const od = await runInvoiceOverdue(req)
+    expect(od.tasks).toBe(1)
+    expect((await runInvoiceOverdue(req)).tasks).toBe(0)
+
+    await payload.update({ collection: 'deals', id: deal.id, data: { status: 'completed' } })
+    expect((await payload.findByID({ collection: 'listings', id: listing.id })).status).toBe('sold')
+    expect((await payload.findByID({ collection: 'leads', id: lead.id })).status).toBe('won')
   })
 })
