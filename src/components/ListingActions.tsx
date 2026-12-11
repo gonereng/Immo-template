@@ -82,6 +82,17 @@ export default function ListingActions() {
       <a style={btn} href={`/api/listings/${id}/expose?locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
         📄 Exposé (PDF, {String(locale?.code ?? 'de').toUpperCase()})
       </a>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <a style={{ ...btn, flex: 2 }} href={`/api/listings/${id}/sign?size=a4&locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
+          🪧 Aushang / Sign A4
+        </a>
+        <a style={{ ...btn, flex: 1 }} href={`/api/listings/${id}/sign?size=a3&locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
+          A3
+        </a>
+        <a style={{ ...btn, flex: 1 }} href={`/api/listings/${id}/qr?format=png&locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
+          QR
+        </a>
+      </div>
       <button type="button" style={btn} onClick={sync}>
         🔄 Portale jetzt synchronisieren / Sync portals now
       </button>

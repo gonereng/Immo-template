@@ -1,3 +1,4 @@
+import { listingQrEndpoint, listingSignEndpoint } from '../endpoints/signs'
 import type { CollectionConfig, Field, Where } from 'payload'
 import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
@@ -26,7 +27,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -69,6 +70,10 @@ export const Listings: CollectionConfig = {
       ({ data, originalDoc }) => {
         if (isPublicDoc(data.status) && !originalDoc?.publishedAt && !data.publishedAt) {
           data.publishedAt = new Date().toISOString()
+        }
+        // closing date for references and time-to-sale statistics
+        if ((data.status === 'sold' || data.status === 'rented') && originalDoc?.status !== data.status && !data.closedAt) {
+          data.closedAt = new Date().toISOString()
         }
         return data
       },
@@ -636,6 +641,29 @@ export const Listings: CollectionConfig = {
     },
     { name: 'featured', type: 'checkbox', defaultValue: false, label: L('Hervorheben (Startseite)', 'Featured (home page)'), admin: { position: 'sidebar' } },
     { name: 'publishedAt', type: 'date', label: L('Veröffentlicht am', 'Published at'), admin: { position: 'sidebar', readOnly: true } },
+    {
+      name: 'closedAt',
+      type: 'date',
+      label: L('Verkauft / vermietet am', 'Sold / let on'),
+      admin: { position: 'sidebar', description: L('Wird beim Statuswechsel gesetzt', 'Set when the status changes') },
+    },
+    {
+      name: 'showAsReference',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Als Referenz auf der Website zeigen', 'Show as reference on the website'),
+      admin: {
+        position: 'sidebar',
+        description: L('Nur bei verkauft/vermietet. Gezeigt werden Fotos, Ort, Eckdaten – keine Adresse.', 'Only when sold/let. Shows photos, town and key facts – no address.'),
+      },
+    },
+    {
+      name: 'referenceShowPrice',
+      type: 'checkbox',
+      defaultValue: false,
+      label: L('Preis in der Referenz zeigen', 'Show price in the reference'),
+      admin: { position: 'sidebar', condition: (data) => Boolean(data?.showAsReference) },
+    },
     {
       name: 'portalStatus',
       type: 'join',

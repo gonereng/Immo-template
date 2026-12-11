@@ -412,6 +412,15 @@ export interface Listing {
   acceptApplications?: boolean | null;
   featured?: boolean | null;
   publishedAt?: string | null;
+  /**
+   * Set when the status changes
+   */
+  closedAt?: string | null;
+  /**
+   * Only when sold/let. Shows photos, town and key facts – no address.
+   */
+  showAsReference?: boolean | null;
+  referenceShowPrice?: boolean | null;
   portalStatus?: {
     docs?: (number | PortalPublication)[];
     hasNextPage?: boolean;
@@ -1756,6 +1765,9 @@ export interface ListingsSelect<T extends boolean = true> {
   acceptApplications?: T;
   featured?: T;
   publishedAt?: T;
+  closedAt?: T;
+  showAsReference?: T;
+  referenceShowPrice?: T;
   portalStatus?: T;
   updatedAt?: T;
   createdAt?: T;

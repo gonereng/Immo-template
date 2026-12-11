@@ -12,6 +12,8 @@ import { relId } from '../../src/lib/http'
 import { createSocialDraft, publishSocialPost, runScheduledSocialPosts } from '../../src/services/social'
 import { cancelInvoice, createDealInvoices, generateInvoicePdf, runInvoiceOverdue, sendInvoice } from '../../src/services/invoices'
 import { confirmSubscription, purgePendingSubscribers, runNewsletterBatch, sendTestNewsletter, startNewsletter, subscribe, unsubscribe } from '../../src/services/newsletter'
+import { generateSignPdf } from '../../src/services/signs'
+import { signPublicEndpoints } from '../../src/endpoints/signs'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -678,7 +680,7 @@ describe('newsletter (double opt-in)', () => {
 
     const listing = await payload.create({ collection: 'listings', locale: 'de', data: { ...baseListing(), title: 'Newsletter-Wohnung', status: 'active' } as any, context: { skipSync: true, skipMatching: true, skipSocial: true } })
     await payload.update({ collection: 'listings', id: listing.id, locale: 'en', data: { title: 'Newsletter flat' }, context: { skipSync: true, skipSocial: true } })
-    const nl = await payload.create({ collection: 'newsletters', locale: 'de', data: { subject: 'Neue Angebote', body: 'Absatz eins.\n\nAbsatz zwei.', listings: [listing.id] } })
+    const nl = await payload.create({ collection: 'newsletters', locale: 'de', data: { subject: 'Neue Angebote', body: 'Absatz eins.\n\nAbsatz zwei.', listings: [listing.id] } as any })
     await payload.update({ collection: 'newsletters', id: nl.id, locale: 'en', data: { subject: 'New offers', body: 'Paragraph one.' } })
 
     await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
@@ -704,7 +706,7 @@ describe('newsletter (double opt-in)', () => {
     expect([done.status, done.stats?.recipients, done.stats?.queued, Boolean(done.sentAt)]).toEqual(['sent', 2, 2, true])
 
     // interest filter
-    const rentOnly = await payload.create({ collection: 'newsletters', data: { subject: 'Miete', interests: ['rent'] } })
+    const rentOnly = await payload.create({ collection: 'newsletters', data: { subject: 'Miete', interests: ['rent'] } as any })
     expect(await startNewsletter(req, rentOnly.id)).toEqual({ recipients: 1 })
 
     expect(await unsubscribe(req, anna.unsubscribeToken!)).toBe(true)
@@ -714,5 +716,50 @@ describe('newsletter (double opt-in)', () => {
     await payload.update({ collection: 'newsletter-subscribers', id: subs[2].id, data: { subscribedAt: '2020-01-01T00:00:00.000Z' } })
     expect(await purgePendingSubscribers(req)).toEqual({ deleted: 1 })
     expect(await confirmSubscription(req, subs[2].confirmToken!)).toBe('invalid')
+  })
+})
+
+describe('signs, QR codes and references', () => {
+  it('renders the sign, counts QR scans and lists released references without address', async () => {
+    const req = await createLocalReq({ user: { ...admin, collection: 'users' } as any }, payload)
+    const ep = (path: string) => signPublicEndpoints.find((e) => e.path === path)!
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Schild-Haus', status: 'active', agent: agentA.id } as any,
+      context: { skipSync: true, skipMatching: true, skipSocial: true },
+    })
+    const pdf = await generateSignPdf(req, listing.id, 'de', 'a3')
+    expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-')
+
+    // QR redirect: counts once per visitor, lands on the listing with utm_source=sign
+    const qrReq = await createLocalReq({}, payload)
+    ;(qrReq as any).routeParams = { ref: listing.referenceNumber }
+    ;(qrReq as any).searchParams = new URLSearchParams('l=de')
+    ;(qrReq as any).headers = new Headers({ 'x-forwarded-for': '9.9.9.9', 'user-agent': 'Mozilla/5.0' })
+    const res = await ep('/public/qr/:ref').handler(qrReq)
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toMatch(/schild-haus.*utm_source=sign&utm_medium=qr/)
+    await ep('/public/qr/:ref').handler(qrReq)
+    const stats = await payload.find({ collection: 'listing-stats', where: { listing: { equals: listing.id }, channel: { equals: 'sign' } } })
+    expect(stats.docs.map((d) => d.views)).toEqual([1])
+
+    // sold: closing date set, QR goes to the overview, reference only when released
+    await payload.update({ collection: 'listings', id: listing.id, data: { status: 'sold' }, context: { skipSync: true, skipSocial: true } })
+    expect((await ep('/public/qr/:ref').handler(qrReq)).headers.get('location')).toContain('/de/immobilien?utm_source=sign')
+    const refReq = await createLocalReq({}, payload)
+    ;(refReq as any).searchParams = new URLSearchParams('locale=de')
+    const list = async () => (await (await ep('/public/references').handler(refReq)).json()) as any
+    expect((await list()).totalDocs).toBe(0)
+    const sold = await payload.update({ collection: 'listings', id: listing.id, data: { showAsReference: true }, context: { skipSync: true, skipSocial: true } })
+    expect(sold.closedAt).toBeTruthy()
+    const refs = await list()
+    expect(refs.totalDocs).toBe(1)
+    expect(refs.docs[0].title).toBe('Schild-Haus')
+    expect(refs.docs[0].price).toBeNull()
+    expect(refs.docs[0]).not.toHaveProperty('slug')
+    expect(JSON.stringify(refs.docs[0])).not.toContain(baseListing().address!.street!)
+    await payload.update({ collection: 'listings', id: listing.id, data: { referenceShowPrice: true }, context: { skipSync: true, skipSocial: true } })
+    expect((await list()).docs[0].price).toBe(baseListing().prices!.purchasePrice)
   })
 })

@@ -118,3 +118,29 @@ export function publicAgent(u: User) {
     photo: isMedia(u.photo) ? publicImage(u.photo as Media) : null,
   }
 }
+
+/** Sold / let listing shown as a reference: no address, no slug, price only if released. */
+export function publicReference(l: Listing, locale: Locale) {
+  const images = (l.images ?? []).filter(isMedia) as Media[]
+  const days = l.publishedAt && l.closedAt ? Math.max(0, Math.round((new Date(l.closedAt).getTime() - new Date(l.publishedAt).getTime()) / 86_400_000)) : null
+  return {
+    id: l.id,
+    title: l.title,
+    shortDescription: l.shortDescription ?? null,
+    status: l.status,
+    marketingType: l.marketingType,
+    propertyType: l.propertyType,
+    propertyTypeLabel: label(PROPERTY_TYPES, l.propertyType, locale),
+    city: l.address?.city ?? null,
+    district: l.address?.district ?? null,
+    livingArea: l.areas?.livingArea ?? null,
+    plotArea: l.areas?.plotArea ?? null,
+    rooms: l.areas?.rooms ?? null,
+    price: l.referenceShowPrice && !l.prices?.priceOnRequest ? ((l.marketingType === 'rent' ? l.prices?.coldRent : l.prices?.purchasePrice) ?? null) : null,
+    currency: l.prices?.currency || 'EUR',
+    closedAt: l.closedAt ? l.closedAt.slice(0, 7) : null, // month only
+    daysOnMarket: days,
+    coverImage: images[0] ? publicImage(images[0]) : null,
+    images: images.slice(0, 6).map(publicImage),
+  }
+}

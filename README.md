@@ -33,6 +33,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
+| **Signs & references** | Window posters (A4/A3) with a QR code that counts scans and tags leads as *sign*; sold and let listings as references on the website. |
 | **Newsletter** | Double opt-in sign-up with consent proof, campaigns per language with listing cards, interest and language filters, test send, batch sending, one-click unsubscribe. |
 | **Website API** | Listing search with filters, listing detail with slugs in every language (for `hreflang`), filter metadata with translated labels, agency and team info, contact and valuation forms, search profile sign-up. Spam protection with a honeypot field and rate limiting; CORS for your Astro domain. |
 
@@ -127,6 +128,8 @@ All endpoints return JSON. Pass `?locale=de|en`; without it, `Accept-Language` i
 | `POST /api/public/enquiries` | Contact or enquiry form → creates or updates the contact and creates a lead (sends the auto-reply and notifies the agent). |
 | `POST /api/public/search-profiles` | Visitor saves a search and gets matching offers by e-mail. |
 | `POST /api/public/newsletter` | Newsletter sign-up (double opt-in): `{ email, firstName?, locale?, interests?: ["buy","rent","sell","news"], consent: true, website: "" }`. Always answers 202 with a "check your inbox" text in the visitor's language. |
+| `GET /api/public/references` | Sold and let listings released as references: `locale`, `marketingType`, `city`, `page`, `limit`. No address or slug; price only if released; `closedAt` (month) and `daysOnMarket`. |
+| `GET /api/public/qr/:ref?l=de` | Target of the QR codes: counts the scan and redirects to the listing page with `utm_source=sign` |
 | `GET /api/public/newsletter/confirm?token=…` | Confirmation link from the e-mail (HTML page, or JSON with `Accept: application/json`) |
 | `GET/POST /api/public/newsletter/unsubscribe` | Unsubscribe page with a button; the POST also accepts JSON `{ token }` and mail clients' one-click requests (RFC 8058) |
 
@@ -203,6 +206,8 @@ Extra staff endpoints:
 | `POST /api/listings/:id/social-post` | Create a social media draft now; body `{ "kind": "new\|priceDrop\|reserved\|sold\|openHouse", "locale": "de" }` |
 | `POST /api/social-posts/:id/publish` | Publish now (retries only failed channels) |
 | `POST /api/social-posts/:id/image` | Render the post image again |
+| `GET /api/listings/:id/sign?size=a4\|a3&locale=de` | Window poster / sign as PDF (headline, photo, key facts, QR code, contact) |
+| `GET /api/listings/:id/qr?format=png\|svg&locale=de` | QR code on its own, for flyers and ads |
 | `POST /api/newsletters/:id/test` | Test e-mail; body `{ "to"?: "…", "locale"?: "en" }` (default: to yourself) |
 | `POST /api/newsletters/:id/send` | Send to all matching confirmed subscribers (in batches of 100) |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
@@ -343,6 +348,18 @@ When a listing goes live, gets cheaper, is reserved, or is sold or let, a **draf
 Nothing is posted automatically. Edit the text, then **Publish now**, or set **Scheduled for** (this approves it) and the job posts it at that time.
 
 Channels: a **Facebook page** (photo post) and an **Instagram business account** (media container + publish), both through the Meta Graph API. Set `META_PAGE_ID`, `META_PAGE_TOKEN` (a long-lived page access token with `pages_manage_posts`, `instagram_content_publish`) and `META_IG_USER_ID`. Instagram fetches the image from its URL, so `PAYLOAD_PUBLIC_SERVER_URL` must be publicly reachable. Without a token, **test mode** writes each post to `var/social/` and marks it published. Settings (*Settings → Agency → Social media*): automatic drafts on/off, channels, post language, your own hashtags.
+
+---
+
+## Signs, QR codes & references
+
+**Signs.** On a listing, *Sign A4* / *A3* creates a poster for the shop window or the property: *For sale* / *For rent* headline, cover photo, title, price · rooms · m² · town, a large QR code and the agency's and agent's contact details, in the language selected in the admin. *QR* downloads the code alone (PNG, or SVG with `format=svg`) for flyers and print ads.
+
+The QR code points to `/api/public/qr/<reference no.>`, which counts the scan in the listing statistics (channel `sign`, shown in the owner report) and redirects to the listing page with `utm_source=sign&utm_medium=qr`. Once the listing is sold or let, it redirects to the listing overview instead, so printed signs never lead to a dead page. With `QR_BASE_URL` the codes use a shorter domain of your own that forwards to that path.
+
+**Lead source.** Have the website pass the landing page's `utm_source` along with the enquiry (`"utmSource": "sign"`); the lead is then recorded with source *Sign / poster*.
+
+**References.** Sold and let listings get a closing date automatically. Tick *Show as reference on the website* (and optionally *Show price in the reference*), and the listing appears in `GET /api/public/references` with photos, town, key facts, closing month and days on the market, but no address.
 
 ---
 

@@ -4,6 +4,7 @@ import { CONTENT_LOCALES, localeCodes, resolveLocale } from '../i18n/config'
 import { clientIp, errorResponse, json, rateLimit, relId } from '../lib/http'
 import type { Contact, Lead, Listing, User } from '../payload-types'
 import { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES } from '../collections/listingOptions'
+import { LEAD_SOURCES } from '../collections/Leads'
 import { addStat } from '../services/stats'
 import { queueEmail, renderEmail } from '../services/email'
 import { formatMoney, t } from '../i18n/messages'
@@ -202,7 +203,19 @@ const enquirySchema = contactSchema.extend({
   /** seller / valuation leads: free-form property details */
   property: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
   source: z.string().max(50).optional(),
+  /** utm_source of the landing page (the QR code on a sign adds utm_source=sign) */
+  utmSource: z.string().max(50).optional(),
 })
+
+/** Lead source from the form: an explicit known source, else the UTM source, else website. */
+export function leadSourceOf(input: { source?: string; utmSource?: string }): Lead['source'] {
+  const known = LEAD_SOURCES.map((o) => o.value) as string[]
+  if (input.source && known.includes(input.source)) return input.source as Lead['source']
+  const utm = input.utmSource?.toLowerCase()
+  if (utm && known.includes(utm)) return utm as Lead['source']
+  if (utm === 'qr') return 'sign'
+  return 'website'
+}
 
 /** Online viewing booking (see endpoints/booking.ts) */
 export const bookingSchema = contactSchema.extend({
@@ -322,7 +335,7 @@ const createEnquiry: Endpoint = {
         contact: contact.id,
         listing: listing?.id,
         type: intent,
-        source: (input.source as Lead['source']) || 'website',
+        source: leadSourceOf(input),
         status: 'new',
         message: `${input.message ?? ''}${details}`.trim() || undefined,
         priority: ['sell', 'valuation', 'letOut'].includes(intent) ? 'high' : 'normal',

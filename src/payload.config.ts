@@ -40,6 +40,7 @@ import { calendarEndpoints } from './endpoints/calendar'
 import { bookingPublicEndpoints } from './endpoints/booking'
 import { applicationPublicEndpoints } from './endpoints/applications'
 import { newsletterPublicEndpoints } from './endpoints/newsletter'
+import { signPublicEndpoints } from './endpoints/signs'
 import { AgencySettings } from './globals/AgencySettings'
 import { CONTENT_LOCALES, DEFAULT_LOCALE } from './i18n/config'
 import { jobs } from './jobs'
@@ -107,7 +108,7 @@ export default buildConfig({
     Users,
   ],
   globals: [AgencySettings],
-  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
+  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...signPublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
   cors: [serverURL, ...frontendOrigins],
   csrf: [serverURL, ...frontendOrigins],
   editor: lexicalEditor(),
