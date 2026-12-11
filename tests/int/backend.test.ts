@@ -176,3 +176,38 @@ describe('GDPR', () => {
     expect((await payload.count({ collection: 'search-profiles', where: { contact: { equals: c.id } } })).totalDocs).toBe(0)
   })
 })
+
+describe('translation', () => {
+  it('fills empty target texts, keeps other fields and marks them as machine-translated', async () => {
+    const { translateListing } = await import('../../src/services/translate')
+    const l = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Helle Wohnung', status: 'draft' },
+      context: { skipSync: true },
+    })
+    await payload.update({ collection: 'listings', id: l.id, locale: 'en', data: { title: 'Bright flat', description: 'Own text' }, context: { skipSync: true } })
+    const req = await createLocalReq({ user: admin as any }, payload)
+    const res = await translateListing(req, l.id, { from: 'de' })
+    expect(res[0].locale).toBe('en')
+    expect(res[0].fields).toContain('prices.buyerCommission')
+    expect(res[0].fields).not.toContain('title')
+    expect(res[0].fields).not.toContain('description')
+
+    const en = (await payload.findByID({ collection: 'listings', id: l.id, locale: 'en', fallbackLocale: false, depth: 0 })) as any
+    expect(en.title).toBe('Bright flat')
+    expect(en.description).toBe('Own text')
+    expect(en.prices.buyerCommission).toBe('[EN] 3,57 % inkl. MwSt.')
+    expect(en.prices.purchasePrice).toBe(450000)
+    expect(en.translationStatus).toBe('machine')
+    const de = (await payload.findByID({ collection: 'listings', id: l.id, locale: 'de', depth: 0 })) as any
+    expect(de.title).toBe('Helle Wohnung')
+    expect(de.translationStatus).toBe('original')
+
+    const again = await translateListing(req, l.id, { from: 'de', overwrite: true })
+    expect(again[0].fields).toContain('description')
+    const en2 = (await payload.findByID({ collection: 'listings', id: l.id, locale: 'en', depth: 0 })) as any
+    expect(en2.title).toBe('[EN] Helle Wohnung')
+    expect(en2.slug).toMatch(/^en-helle-wohnung-im-/)
+  })
+})

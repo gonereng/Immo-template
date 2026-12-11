@@ -339,6 +339,10 @@ export interface Listing {
   internalNotes?: string | null;
   status: 'draft' | 'active' | 'reserved' | 'sold' | 'rented' | 'archived';
   /**
+   * Set to "reviewed" after checking an automatic translation.
+   */
+  translationStatus?: ('original' | 'machine' | 'reviewed') | null;
+  /**
    * Empty = automatic
    */
   referenceNumber?: string | null;
@@ -1088,6 +1092,7 @@ export interface ListingsSelect<T extends boolean = true> {
       };
   internalNotes?: T;
   status?: T;
+  translationStatus?: T;
   referenceNumber?: T;
   agent?: T;
   publishTo?: T;

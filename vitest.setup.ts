@@ -5,3 +5,4 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://immo:imm
 process.env.PAYLOAD_SECRET ||= 'test-secret'
 process.env.JOBS_AUTORUN = 'false'
 process.env.PORTAL_EXPORT_DIR = './var/test-portal-exports'
+process.env.TRANSLATION_PROVIDER = 'test'

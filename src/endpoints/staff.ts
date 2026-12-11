@@ -7,6 +7,8 @@ import { logActivity } from '../services/activity'
 import { generateExpose } from '../services/expose'
 import { eraseContact, exportContactData } from '../services/gdpr'
 import { buildIcs } from '../services/ics'
+import { AiError } from '../services/ai'
+import { translateListing } from '../services/translate'
 
 const requireStaff = (req: PayloadRequest) => (isStaff(req.user) ? null : errorResponse(req, 401, 'Unauthorized'))
 const idParam = (req: PayloadRequest) => String(req.routeParams?.id ?? '')
@@ -228,3 +230,30 @@ export const portalLeadWebhook: Endpoint = {
 }
 
 export const rootStaffEndpoints: Endpoint[] = [dashboardEndpoint, portalLeadWebhook]
+
+/** POST /api/listings/:id/translate  { from?: 'de', to?: ['en'], overwrite?: false } — machine translation */
+export const translateListingEndpoint: Endpoint = {
+  path: '/:id/translate',
+  method: 'post',
+  handler: async (req) => {
+    const denied = requireStaff(req)
+    if (denied) return denied
+    await addDataAndFileToRequest(req)
+    const body = (req.data ?? {}) as { from?: string; to?: string[] | string; overwrite?: boolean }
+    const from = resolveLocale(body.from)
+    const to = (Array.isArray(body.to) ? body.to : body.to ? [body.to] : []).map((l) => resolveLocale(l))
+    try {
+      const result = await translateListing(req, idParam(req), { from, to, overwrite: Boolean(body.overwrite) })
+      await logActivity(req, {
+        type: 'system',
+        summary: `Übersetzung ${from.toUpperCase()} → ${result.map((r) => r.locale.toUpperCase()).join(', ')} (${result[0]?.provider ?? '-'})`,
+        listing: idParam(req),
+      })
+      return json(req, { from, result })
+    } catch (err) {
+      if (err instanceof AiError) return errorResponse(req, err.status, err.message)
+      req.payload.logger.error({ err, msg: 'Translation failed' })
+      return errorResponse(req, 500, 'Translation failed')
+    }
+  },
+}

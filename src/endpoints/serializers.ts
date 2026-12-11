@@ -66,6 +66,7 @@ export function publicListingDetail(l: Listing, locale: Locale, agent?: User | n
     featuresDescription: l.featuresDescription ?? null,
     locationDescription: l.locationDescription ?? null,
     otherInformation: l.otherInformation ?? null,
+    machineTranslated: l.translationStatus === 'machine',
     address: {
       street: l.address?.street ?? null,
       houseNumber: l.address?.houseNumber ?? null,

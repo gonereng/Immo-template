@@ -3,7 +3,7 @@ import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { slugify } from '../lib/slug'
 import { ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
-import { exposeEndpoint, syncNowEndpoint } from '../endpoints/staff'
+import { exposeEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
 export { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES }
 import { listingAfterChange, listingBeforeDelete } from '../hooks/listingSync'
@@ -23,7 +23,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [exposeEndpoint, syncNowEndpoint],
+  endpoints: [exposeEndpoint, syncNowEndpoint, translateListingEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -523,6 +523,25 @@ export const Listings: CollectionConfig = {
         ['archived', 'Archiviert', 'Archived'],
       ]),
       admin: { position: 'sidebar' },
+    },
+    {
+      name: 'translationStatus',
+      type: 'select',
+      localized: true,
+      defaultValue: 'original',
+      label: L('Übersetzung (diese Sprache)', 'Translation (this language)'),
+      options: opts([
+        ['original', 'Original / manuell', 'Original / manual'],
+        ['machine', 'Maschinell – bitte prüfen', 'Machine – needs review'],
+        ['reviewed', 'Maschinell, geprüft', 'Machine, reviewed'],
+      ]),
+      admin: {
+        position: 'sidebar',
+        description: L(
+          'Nach dem Prüfen einer automatischen Übersetzung auf „geprüft“ setzen.',
+          'Set to "reviewed" after checking an automatic translation.',
+        ),
+      },
     },
     {
       name: 'referenceNumber',

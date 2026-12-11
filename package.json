@@ -23,6 +23,7 @@
     "jobs:run": "cross-env NODE_OPTIONS=--no-deprecation payload jobs:run --queue default"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@payloadcms/db-postgres": "3.96.0",
     "@payloadcms/email-nodemailer": "3.96.0",
     "@payloadcms/next": "3.96.0",

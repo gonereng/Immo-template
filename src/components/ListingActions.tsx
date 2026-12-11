@@ -14,6 +14,21 @@ export default function ListingActions() {
     const body = await res.json().catch(() => ({}))
     setMsg(res.ok ? `✓ ${body.queued} Portal(e) / portal(s) → ${body.action}` : `Fehler / error ${res.status}`)
   }
+  const translate = async () => {
+    const from = String(locale?.code ?? 'de')
+    if (!window.confirm(`Leere Texte in den anderen Sprachen aus ${from.toUpperCase()} übersetzen? (Bitte vorher speichern.)\nTranslate empty texts in the other languages from ${from.toUpperCase()}? (Save first.)`)) return
+    setMsg('… Übersetzung läuft / translating')
+    const res = await fetch(`/api/listings/${id}/translate`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) return setMsg(`Fehler / error: ${body?.error ?? res.status}`)
+    const parts = (body.result ?? []).map((r: { locale: string; fields: string[] }) => `${r.locale.toUpperCase()}: ${r.fields.length}`)
+    setMsg(`✓ ${parts.join(', ')} Felder / fields (${body.result?.[0]?.provider}). Seite neu laden / reload page.`)
+  }
   const btn: React.CSSProperties = {
     display: 'block',
     width: '100%',
@@ -35,6 +50,9 @@ export default function ListingActions() {
       </a>
       <button type="button" style={btn} onClick={sync}>
         🔄 Portale jetzt synchronisieren / Sync portals now
+      </button>
+      <button type="button" style={btn} onClick={translate}>
+        🌐 Übersetzen / Translate ({String(locale?.code ?? 'de').toUpperCase()} →)
       </button>
       {msg && <div style={{ fontSize: 12, opacity: 0.8 }}>{msg}</div>}
     </div>

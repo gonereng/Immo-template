@@ -95,6 +95,20 @@ To add a language:
 
 The language switcher at the top of the admin edit view changes which translation you are editing. Empty translations fall back to German.
 
+### Automatic translation
+
+The **🌐 Translate** button on a listing translates its texts from the language you are viewing into every other language: title, descriptions, commission texts, "available from" and SEO fields. Only empty fields are filled; send `"overwrite": true` to the API to replace existing ones. The URL slug is created from the translated title.
+
+Each language has a **Translation** status in the sidebar: *Original*, *Machine – needs review* or *Machine, reviewed*. The public API returns `machineTranslated: true` while a translation is unchecked, so the website can show a notice.
+
+| `TRANSLATION_PROVIDER` | Needs | |
+|---|---|---|
+| `deepl` | `DEEPL_API_KEY` | DeepL API (free keys ending in `:fx` work) |
+| `claude` | `ANTHROPIC_API_KEY` | Claude, with instructions to keep facts, numbers and names unchanged |
+| `test` | nothing | Writes `[EN] original text`, so you can try the flow without an account |
+
+Without the variable, the backend picks DeepL if its key is set, then Claude, then test mode.
+
 ---
 
 ## API for the Astro website
@@ -172,6 +186,7 @@ Extra staff endpoints:
 |---|---|
 | `GET /api/listings/:id/expose?locale=en` | Exposé PDF (public only with `PUBLIC_EXPOSE=true`) |
 | `POST /api/listings/:id/sync` | Queue a portal sync now |
+| `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
 | `GET /api/contacts/:id/gdpr-export` | GDPR export (admin) |
@@ -263,4 +278,3 @@ tests/                     Unit (OpenImmo, IS24, OAuth, matching, ICS) + integra
 - The ImmoScout24 REST mapping covers apartments, houses and plots. Send commercial objects through an OpenImmo connection (IS24 also accepts OpenImmo imports).
 - Portal credentials are stored in the database and only admins can read them. If your hosting requires it, add encryption at rest or move them to environment variables.
 - Rate limiting for public forms is in memory per process. Use Redis or your proxy's rate limiting when running several instances.
-- Possible extensions: automatic translation of listing texts (DeepL or Claude) with a "translate" button, two-way calendar sync, e-signature for agency agreements, owner reports (views and enquiries per listing), WhatsApp or SMS notifications.
