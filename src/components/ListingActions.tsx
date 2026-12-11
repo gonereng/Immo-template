@@ -29,6 +29,13 @@ export default function ListingActions() {
     const parts = (body.result ?? []).map((r: { locale: string; fields: string[] }) => `${r.locale.toUpperCase()}: ${r.fields.length}`)
     setMsg(`✓ ${parts.join(', ')} Felder / fields (${body.result?.[0]?.provider}). Seite neu laden / reload page.`)
   }
+  const sendReport = async () => {
+    if (!window.confirm('Vermarktungsbericht jetzt an den Eigentümer senden?\nSend the marketing report to the owner now?')) return
+    setMsg('…')
+    const res = await fetch(`/api/listings/${id}/owner-report/send`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    const body = await res.json().catch(() => ({}))
+    setMsg(res.ok ? `✓ → ${body.to}` : `Fehler / error: ${body?.error ?? res.status}`)
+  }
   const btn: React.CSSProperties = {
     display: 'block',
     width: '100%',
@@ -53,6 +60,12 @@ export default function ListingActions() {
       </button>
       <button type="button" style={btn} onClick={translate}>
         🌐 Übersetzen / Translate ({String(locale?.code ?? 'de').toUpperCase()} →)
+      </button>
+      <a style={btn} href={`/api/listings/${id}/owner-report?locale=${locale?.code ?? 'de'}`} target="_blank" rel="noreferrer">
+        📊 Eigentümerbericht ansehen / Owner report
+      </a>
+      <button type="button" style={btn} onClick={sendReport}>
+        ✉️ Bericht an Eigentümer senden / Send to owner
       </button>
       {msg && <div style={{ fontSize: 12, opacity: 0.8 }}>{msg}</div>}
     </div>

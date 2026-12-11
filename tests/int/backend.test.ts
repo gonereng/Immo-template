@@ -15,7 +15,7 @@ let agentA: User
 let agentB: User
 
 const wipe = async () => {
-  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
+  for (const c of ['activities', 'tasks', 'viewings', 'leads', 'search-profiles', 'portal-publications', 'listing-stats', 'listings', 'contacts', 'portals', 'payload-jobs', 'users'] as const) {
     await payload.delete({ collection: c, where: { id: { exists: true } }, overrideAccess: true, context: { skipSync: true } })
   }
 }
@@ -209,5 +209,49 @@ describe('translation', () => {
     const en2 = (await payload.findByID({ collection: 'listings', id: l.id, locale: 'en', depth: 0 })) as any
     expect(en2.title).toBe('[EN] Helle Wohnung')
     expect(en2.slug).toMatch(/^en-helle-wohnung-im-/)
+  })
+})
+
+describe('owner reports', () => {
+  it('counts views and builds and sends the report in the owner language', async () => {
+    const { addStat, sumStats } = await import('../../src/services/stats')
+    const { buildOwnerReport, sendOwnerReport, runOwnerReports } = await import('../../src/services/ownerReport')
+    const req = await createLocalReq({ user: admin as any }, payload)
+    const owner = await payload.create({ collection: 'contacts', data: { lastName: 'Owner', email: 'owner@test.dev', preferredLanguage: 'en', types: ['owner'] } as any })
+    const l = await payload.create({
+      collection: 'listings',
+      data: { ...baseListing(), status: 'active', owner: owner.id, ownerReport: { enabled: true, frequency: 'weekly' } },
+      context: { skipSync: true, skipMatching: true },
+    })
+    await addStat(req, { listing: l.id, channel: 'website', field: 'views' })
+    await addStat(req, { listing: l.id, channel: 'website', field: 'views' })
+    await addStat(req, { listing: l.id, channel: 'ImmoScout24', field: 'views', value: 40, mode: 'set' })
+    await addStat(req, { listing: l.id, channel: 'ImmoScout24', field: 'views', value: 42, mode: 'set' })
+    const contact = await payload.create({ collection: 'contacts', data: { lastName: 'Interested', email: 'int@test.dev' } as any })
+    await payload.create({ collection: 'leads', data: { contact: contact.id, listing: l.id, status: 'new', source: 'immoscout24' } as any, context: { skipNotifications: true } })
+    await payload.create({
+      collection: 'viewings',
+      data: { listing: l.id, contact: contact.id, start: new Date(Date.now() - 86_400_000).toISOString(), status: 'done', feedback: { interest: 'high', comment: 'Love the balcony' }, sendConfirmation: false } as any,
+      context: { skipNotifications: true },
+    })
+
+    expect((await sumStats(req, l.id)).views).toBe(44)
+    const data = await buildOwnerReport(req, l.id)
+    expect(data.views.period.byChannel.ImmoScout24.views).toBe(42)
+    expect(data.enquiries.period).toBe(1)
+    expect(data.enquiries.bySource.immoscout24).toBe(1)
+    expect(data.viewings.done).toBe(1)
+    expect(data.viewings.feedback[0].comment).toBe('Love the balcony')
+
+    await payload.delete({ collection: 'payload-jobs', where: { id: { exists: true } } })
+    const res = await sendOwnerReport(req, l.id)
+    expect(res.sent).toBe(true)
+    const mail = (await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'sendEmail' } } })).docs.find((j: any) => j.input.to === 'owner@test.dev') as any
+    expect(mail.input.subject).toMatch(/^Marketing report:/)
+    expect(mail.input.html).toContain('Love the balcony')
+    expect(mail.input.text).toContain('ImmoScout24 | 42')
+
+    // just sent → not due again
+    expect((await runOwnerReports(req)).sent).toBe(0)
   })
 })

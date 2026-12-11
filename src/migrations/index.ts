@@ -1,5 +1,6 @@
 import * as migration_20261211_204556_initial from './20261211_204556_initial';
 import * as migration_20261211_205524_translation_status from './20261211_205524_translation_status';
+import * as migration_20261211_205919_owner_reports from './20261211_205919_owner_reports';
 
 export const migrations = [
   {
@@ -10,6 +11,11 @@ export const migrations = [
   {
     up: migration_20261211_205524_translation_status.up,
     down: migration_20261211_205524_translation_status.down,
-    name: '20261211_205524_translation_status'
+    name: '20261211_205524_translation_status',
+  },
+  {
+    up: migration_20261211_205919_owner_reports.up,
+    down: migration_20261211_205919_owner_reports.down,
+    name: '20261211_205919_owner_reports'
   },
 ];

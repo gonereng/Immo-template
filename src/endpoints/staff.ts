@@ -9,6 +9,7 @@ import { eraseContact, exportContactData } from '../services/gdpr'
 import { buildIcs } from '../services/ics'
 import { AiError } from '../services/ai'
 import { translateListing } from '../services/translate'
+import { buildOwnerReport, renderOwnerReport, sendOwnerReport } from '../services/ownerReport'
 
 const requireStaff = (req: PayloadRequest) => (isStaff(req.user) ? null : errorResponse(req, 401, 'Unauthorized'))
 const idParam = (req: PayloadRequest) => String(req.routeParams?.id ?? '')
@@ -255,5 +256,42 @@ export const translateListingEndpoint: Endpoint = {
       req.payload.logger.error({ err, msg: 'Translation failed' })
       return errorResponse(req, 500, 'Translation failed')
     }
+  },
+}
+
+const dateParam = (v: unknown) => {
+  if (!v) return undefined
+  const d = new Date(String(v))
+  return Number.isNaN(d.getTime()) ? undefined : d
+}
+
+/** GET /api/listings/:id/owner-report?from=2026-12-01&to=2026-12-08&locale=de&format=html|json — preview */
+export const ownerReportEndpoint: Endpoint = {
+  path: '/:id/owner-report',
+  method: 'get',
+  handler: async (req) => {
+    const denied = requireStaff(req)
+    if (denied) return denied
+    const q = req.searchParams
+    const locale = resolveLocale(q.get('locale'))
+    const data = await buildOwnerReport(req, idParam(req), { from: dateParam(q.get('from')), to: dateParam(q.get('to')), locale })
+    if (q.get('format') === 'json') return json(req, data)
+    const mail = await renderOwnerReport(req, data, locale)
+    return binary(req, mail.html, 'text/html; charset=utf-8')
+  },
+}
+
+/** POST /api/listings/:id/owner-report/send  { from?, to? } — e-mail the report to the owner now */
+export const sendOwnerReportEndpoint: Endpoint = {
+  path: '/:id/owner-report/send',
+  method: 'post',
+  handler: async (req) => {
+    const denied = requireStaff(req)
+    if (denied) return denied
+    await addDataAndFileToRequest(req)
+    const body = (req.data ?? {}) as { from?: string; to?: string }
+    const res = await sendOwnerReport(req, idParam(req), { from: dateParam(body.from), to: dateParam(body.to) })
+    if (!res.sent) return errorResponse(req, 400, res.reason)
+    return json(req, { sent: true, to: res.to })
   },
 }

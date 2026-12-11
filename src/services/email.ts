@@ -14,11 +14,27 @@ export type QueuedEmail = {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+const cell = 'padding:6px 8px;border-bottom:1px solid #e4e4e7;text-align:left;vertical-align:top'
+function renderTable(tb: { title?: string; header?: string[]; rows: string[][] }): string {
+  const head = tb.header ? `<tr>${tb.header.map((h) => `<th style="${cell};font-size:13px;color:#52525b">${escapeHtml(h)}</th>`).join('')}</tr>` : ''
+  const body = tb.rows.map((r) => `<tr>${r.map((c, i) => `<td style="${cell}${i > 0 ? ';white-space:nowrap' : ''}">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')
+  return `${tb.title ? `<h3 style="font-size:15px;margin:24px 0 8px">${escapeHtml(tb.title)}</h3>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px">${head}${body}</table>`
+}
+
 /** Render a simple, mail-client-safe HTML e-mail in the given language. */
 export async function renderEmail(
   payload: Payload,
   locale: Locale,
-  opts: { name?: string | null; paragraphs: string[]; button?: { label: string; url: string }; footerNote?: string },
+  opts: {
+    name?: string | null
+    paragraphs: string[]
+    /** simple tables after the paragraphs (first row is the header when `header` is set) */
+    tables?: { title?: string; header?: string[]; rows: string[][] }[]
+    /** paragraphs after the tables */
+    closing?: string[]
+    button?: { label: string; url: string }
+    footerNote?: string
+  },
 ): Promise<{ html: string; text: string }> {
   const settings = await payload.findGlobal({ slug: 'agency-settings', locale, depth: 0 })
   const agency = settings?.name ?? ''
@@ -29,6 +45,13 @@ export async function renderEmail(
     greeting,
     '',
     ...opts.paragraphs.flatMap((p) => [p, '']),
+    ...(opts.tables ?? []).flatMap((tb) => [
+      ...(tb.title ? [tb.title.toUpperCase()] : []),
+      ...(tb.header ? [tb.header.join(' | ')] : []),
+      ...tb.rows.map((r) => r.join(' | ')),
+      '',
+    ]),
+    ...(opts.closing ?? []).flatMap((p) => [p, '']),
     opts.button ? `${opts.button.label}: ${opts.button.url}\n` : '',
     t(locale, 'mail.regards'),
     agency,
@@ -45,6 +68,8 @@ export async function renderEmail(
 <tr><td style="padding:24px 32px;font-size:15px;line-height:1.6">
 <p>${escapeHtml(greeting)}</p>
 ${opts.paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('\n')}
+${(opts.tables ?? []).map(renderTable).join('\n')}
+${(opts.closing ?? []).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('\n')}
 ${opts.button ? `<p style="margin:28px 0"><a href="${escapeHtml(opts.button.url)}" style="background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(opts.button.label)}</a></p>` : ''}
 <p>${escapeHtml(t(locale, 'mail.regards'))}<br>${escapeHtml(agency)}</p>
 </td></tr>

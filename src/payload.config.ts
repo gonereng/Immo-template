@@ -14,6 +14,7 @@ import { Contacts } from './collections/Contacts'
 import { Documents } from './collections/Documents'
 import { Leads } from './collections/Leads'
 import { Listings } from './collections/Listings'
+import { ListingStats } from './collections/ListingStats'
 import { Media } from './collections/Media'
 import { PortalPublications } from './collections/PortalPublications'
 import { Portals } from './collections/Portals'
@@ -64,6 +65,7 @@ export default buildConfig({
   },
   collections: [
     Listings,
+    ListingStats,
     Leads,
     Contacts,
     Viewings,

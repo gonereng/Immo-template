@@ -3,7 +3,7 @@ import { admins, isStaff, staff, staffField } from '../access/roles'
 import { L, opts } from '../i18n/config'
 import { slugify } from '../lib/slug'
 import { ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES } from './listingOptions'
-import { exposeEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
+import { exposeEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
 export { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES }
 import { listingAfterChange, listingBeforeDelete } from '../hooks/listingSync'
@@ -23,7 +23,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [exposeEndpoint, syncNowEndpoint, translateListingEndpoint],
+  endpoints: [exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -497,6 +497,44 @@ export const Listings: CollectionConfig = {
               ],
             },
             { name: 'internalNotes', type: 'textarea', label: L('Interne Notizen', 'Internal notes'), access: { read: staffField } },
+            {
+              name: 'ownerReport',
+              type: 'group',
+              label: L('Eigentümerbericht', 'Owner report'),
+              access: { read: staffField },
+              admin: {
+                description: L(
+                  'Regelmäßiger Vermarktungsbericht per E-Mail an den Eigentümer (Aufrufe, Anfragen, Besichtigungen, Feedback).',
+                  'Regular marketing report e-mailed to the owner (views, enquiries, viewings, feedback).',
+                ),
+              },
+              fields: [
+                {
+                  type: 'row',
+                  fields: [
+                    { name: 'enabled', type: 'checkbox', defaultValue: false, label: L('Automatisch senden', 'Send automatically') },
+                    {
+                      name: 'frequency',
+                      type: 'select',
+                      defaultValue: 'weekly',
+                      label: L('Häufigkeit', 'Frequency'),
+                      options: opts([
+                        ['weekly', 'Wöchentlich', 'Weekly'],
+                        ['biweekly', 'Alle 2 Wochen', 'Every 2 weeks'],
+                        ['monthly', 'Monatlich', 'Monthly'],
+                      ]),
+                    },
+                    { name: 'lastSentAt', type: 'date', label: L('Zuletzt gesendet', 'Last sent'), admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+                  ],
+                },
+                {
+                  name: 'includeComments',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  label: L('Kommentare aus dem Besichtigungs-Feedback zeigen', 'Include comments from viewing feedback'),
+                },
+              ],
+            },
           ],
         },
       ],

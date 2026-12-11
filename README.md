@@ -186,12 +186,34 @@ Extra staff endpoints:
 |---|---|
 | `GET /api/listings/:id/expose?locale=en` | Exposé PDF (public only with `PUBLIC_EXPOSE=true`) |
 | `POST /api/listings/:id/sync` | Queue a portal sync now |
+| `GET /api/listings/:id/owner-report?from=&to=&locale=&format=html\|json` | Preview the owner report |
+| `POST /api/listings/:id/owner-report/send` | E-mail the owner report now; body `{ "from"?, "to"? }` |
 | `POST /api/listings/:id/translate` | Machine translation; body `{ "from": "de", "to": ["en"], "overwrite": false }` |
 | `GET /api/viewings/:id/ics` | Calendar file for a viewing |
 | `GET /api/dashboard/stats` | Key figures (scoped to the agent for the agent role) |
 | `GET /api/contacts/:id/gdpr-export` | GDPR export (admin) |
 | `POST /api/contacts/:id/gdpr-erase` | Anonymise; body `{ "force": true }` for contacts that own listings (admin) |
 | `POST /api/webhooks/portal-leads/:portalId?token=…` | Inbound portal enquiries (see below) |
+
+---
+
+## Owner reports & listing statistics
+
+Owners get a **marketing report** ("Vermarktungsbericht") by e-mail in their language: views per channel, enquiries per source, viewings held and scheduled, feedback from viewings and days on the market, for the period and in total.
+
+- Turn it on per listing under *Internal → Owner report*: weekly, every 2 weeks or monthly. A job runs every Monday at 07:00 and sends the reports that are due. You can hide the comments from viewing feedback.
+- The listing sidebar has **Owner report** (preview) and **Send to owner** buttons.
+- Daily figures are stored in **Listing statistics** (one row per listing, day and channel). Website views come from the tracking call below; portal figures are added by the portal statistics import.
+
+Count a view from the Astro listing page:
+
+```astro
+<script define:vars={{ slug: listing.slug }}>
+  navigator.sendBeacon('https://backend.example.com/api/public/track', JSON.stringify({ listing: slug }))
+</script>
+```
+
+`POST /api/public/track` takes `{ "listing": <id or slug> }` and always answers `204`. Bots and repeat views from the same IP within 30 minutes are not counted.
 
 ---
 

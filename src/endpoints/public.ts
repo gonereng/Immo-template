@@ -1,9 +1,10 @@
-import { addDataAndFileToRequest, type Endpoint, type PayloadRequest, type Where } from 'payload'
+import { addDataAndFileToRequest, headersWithCors, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { z } from 'zod'
 import { CONTENT_LOCALES, localeCodes, resolveLocale } from '../i18n/config'
 import { clientIp, errorResponse, json, rateLimit, relId } from '../lib/http'
 import type { Contact, Lead, Listing, User } from '../payload-types'
 import { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES } from '../collections/listingOptions'
+import { addStat } from '../services/stats'
 import { publicAgent, publicListingCard, publicListingDetail } from './serializers'
 
 const localeOf = (req: PayloadRequest) =>
@@ -376,4 +377,47 @@ const createSearchProfile: Endpoint = {
   },
 }
 
-export const publicEndpoints: Endpoint[] = [listListings, getListing, meta, agency, createEnquiry, createSearchProfile]
+
+const BOT_UA = /bot|crawl|spider|slurp|preview|headless|lighthouse|monitor/i
+
+/**
+ * POST /api/public/track  { listing: <id or slug>, event?: 'view' }
+ * Counts a listing page view for statistics and owner reports. Call it from the listing
+ * page (e.g. `navigator.sendBeacon`). Repeat views from the same visitor within 30 minutes
+ * and known bots are ignored. Always answers 204.
+ */
+const track: Endpoint = {
+  path: '/public/track',
+  method: 'post',
+  handler: async (req) => {
+    const done = () => new Response(null, { status: 204, headers: headersWithCors({ headers: new Headers(), req }) })
+    if (BOT_UA.test(req.headers.get('user-agent') ?? '')) return done()
+    // read the raw body: navigator.sendBeacon sends JSON as text/plain
+    let body: { listing?: string | number; event?: string } = {}
+    try {
+      body = JSON.parse((await req.text?.()) || '{}')
+    } catch {
+      return done()
+    }
+    const ref = body.listing
+    if (ref === undefined || ref === null || ref === '') return done()
+    const statusOk: Where = { status: { in: [...PUBLIC_STATUSES] } }
+    let id: number | undefined
+    if (/^\d+$/.test(String(ref))) {
+      const r = await req.payload.find({ collection: 'listings', where: { and: [{ id: { equals: Number(ref) } }, statusOk] }, limit: 1, depth: 0, overrideAccess: true, req })
+      id = r.docs[0]?.id
+    } else {
+      // the slug may be from any language
+      for (const locale of localeCodes) {
+        const r = await req.payload.find({ collection: 'listings', where: { and: [{ slug: { equals: String(ref) } }, statusOk] }, locale, limit: 1, depth: 0, overrideAccess: true, req })
+        if ((id = r.docs[0]?.id)) break
+      }
+    }
+    if (id && rateLimit(`view:${clientIp(req)}:${id}`, 1, 30 * 60_000)) {
+      await addStat(req, { listing: id, channel: 'website', field: 'views' }).catch((err) => req.payload.logger.warn({ err, msg: 'view tracking failed' }))
+    }
+    return done()
+  },
+}
+
+export const publicEndpoints: Endpoint[] = [listListings, getListing, meta, agency, createEnquiry, createSearchProfile, track]

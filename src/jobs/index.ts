@@ -1,6 +1,7 @@
 import type { JobsConfig } from 'payload'
 import { isStaff } from '../access/roles'
 import { runRetention } from '../services/gdpr'
+import { runOwnerReports } from '../services/ownerReport'
 import { runMatchingForListing, runMatchingForProfile } from '../services/matching'
 import { syncListingToPortal, type PortalSyncInput } from '../services/portalSync'
 import type { QueuedEmail } from '../services/email'
@@ -89,6 +90,14 @@ export const jobs: JobsConfig = {
       schedule: [{ cron: '0 0 3 1 * *', queue: 'default' }],
       outputSchema: [{ name: 'anonymised', type: 'number' }],
       handler: async ({ req }) => ({ output: await runRetention(req) }),
+    },
+    {
+      slug: 'ownerReports',
+      label: 'Owner reports',
+      // every Monday 07:00 (server time); each listing's frequency decides whether it is due
+      schedule: [{ cron: '0 0 7 * * 1', queue: 'default' }],
+      outputSchema: [{ name: 'sent', type: 'number' }],
+      handler: async ({ req }) => ({ output: await runOwnerReports(req) }),
     },
   ],
 }

@@ -68,6 +68,7 @@ export interface Config {
   blocks: {};
   collections: {
     listings: Listing;
+    'listing-stats': ListingStat;
     leads: Lead;
     contacts: Contact;
     viewings: Viewing;
@@ -101,6 +102,7 @@ export interface Config {
   };
   collectionsSelect: {
     listings: ListingsSelect<false> | ListingsSelect<true>;
+    'listing-stats': ListingStatsSelect<false> | ListingStatsSelect<true>;
     leads: LeadsSelect<false> | LeadsSelect<true>;
     contacts: ContactsSelect<false> | ContactsSelect<true>;
     viewings: ViewingsSelect<false> | ViewingsSelect<true>;
@@ -142,6 +144,7 @@ export interface Config {
       matchProfile: TaskMatchProfile;
       sendEmail: TaskSendEmail;
       gdprRetention: TaskGdprRetention;
+      ownerReports: TaskOwnerReports;
       inline: {
         input: unknown;
         output: unknown;
@@ -337,6 +340,15 @@ export interface Listing {
     valuation?: number | null;
   };
   internalNotes?: string | null;
+  /**
+   * Regular marketing report e-mailed to the owner (views, enquiries, viewings, feedback).
+   */
+  ownerReport?: {
+    enabled?: boolean | null;
+    frequency?: ('weekly' | 'biweekly' | 'monthly') | null;
+    lastSentAt?: string | null;
+    includeComments?: boolean | null;
+  };
   status: 'draft' | 'active' | 'reserved' | 'sold' | 'rented' | 'archived';
   /**
    * Set to "reviewed" after checking an automatic translation.
@@ -735,6 +747,21 @@ export interface PortalPublication {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "listing-stats".
+ */
+export interface ListingStat {
+  id: number;
+  listing: number | Listing;
+  day: string;
+  channel: string;
+  views?: number | null;
+  enquiries?: number | null;
+  favourites?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "viewings".
  */
 export interface Viewing {
@@ -846,7 +873,14 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'portalSync' | 'matchSearchProfiles' | 'matchProfile' | 'sendEmail' | 'gdprRetention';
+        taskSlug:
+          | 'inline'
+          | 'portalSync'
+          | 'matchSearchProfiles'
+          | 'matchProfile'
+          | 'sendEmail'
+          | 'gdprRetention'
+          | 'ownerReports';
         taskID: string;
         input?:
           | {
@@ -879,7 +913,17 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'portalSync' | 'matchSearchProfiles' | 'matchProfile' | 'sendEmail' | 'gdprRetention') | null;
+  taskSlug?:
+    | (
+        | 'inline'
+        | 'portalSync'
+        | 'matchSearchProfiles'
+        | 'matchProfile'
+        | 'sendEmail'
+        | 'gdprRetention'
+        | 'ownerReports'
+      )
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -905,6 +949,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'listings';
         value: number | Listing;
+      } | null)
+    | ({
+        relationTo: 'listing-stats';
+        value: number | ListingStat;
       } | null)
     | ({
         relationTo: 'leads';
@@ -1091,6 +1139,14 @@ export interface ListingsSelect<T extends boolean = true> {
         valuation?: T;
       };
   internalNotes?: T;
+  ownerReport?:
+    | T
+    | {
+        enabled?: T;
+        frequency?: T;
+        lastSentAt?: T;
+        includeComments?: T;
+      };
   status?: T;
   translationStatus?: T;
   referenceNumber?: T;
@@ -1099,6 +1155,20 @@ export interface ListingsSelect<T extends boolean = true> {
   featured?: T;
   publishedAt?: T;
   portalStatus?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "listing-stats_select".
+ */
+export interface ListingStatsSelect<T extends boolean = true> {
+  listing?: T;
+  day?: T;
+  channel?: T;
+  views?: T;
+  enquiries?: T;
+  favourites?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1682,6 +1752,16 @@ export interface TaskGdprRetention {
   input?: unknown;
   output: {
     anonymised?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOwnerReports".
+ */
+export interface TaskOwnerReports {
+  input?: unknown;
+  output: {
+    sent?: number | null;
   };
 }
 /**
