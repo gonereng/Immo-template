@@ -56,5 +56,6 @@ export const Activities: CollectionConfig = {
       ],
     },
     { name: 'user', type: 'relationship', relationTo: 'users', label: L('Benutzer', 'User'), admin: { position: 'sidebar' } },
+    { name: 'attachment', type: 'relationship', relationTo: 'documents', label: L('Anhang (z. B. Sprachnotiz)', 'Attachment (e.g. voice note)'), admin: { position: 'sidebar' } },
   ],
 }

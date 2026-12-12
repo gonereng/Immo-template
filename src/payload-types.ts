@@ -407,6 +407,7 @@ export interface Listing {
         | 'operatingCosts'
         | 'buildingInsurance'
         | 'leaseAgreement'
+        | 'voiceNote'
         | 'other'
       )[]
     | null;
@@ -551,6 +552,7 @@ export interface Document {
         | 'operatingCosts'
         | 'buildingInsurance'
         | 'leaseAgreement'
+        | 'voiceNote'
         | 'other'
       )
     | null;
@@ -774,6 +776,7 @@ export interface Activity {
   contact?: (number | null) | Contact;
   listing?: (number | null) | Listing;
   user?: (number | null) | User;
+  attachment?: (number | null) | Document;
   updatedAt: string;
   createdAt: string;
 }
@@ -2196,6 +2199,7 @@ export interface ActivitiesSelect<T extends boolean = true> {
   contact?: T;
   listing?: T;
   user?: T;
+  attachment?: T;
   updatedAt?: T;
   createdAt?: T;
 }

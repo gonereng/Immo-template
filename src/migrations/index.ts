@@ -14,6 +14,7 @@ import * as migration_20261211_220130_e_signature from './20261211_220130_e_sign
 import * as migration_20261211_220827_aml_checklists from './20261211_220827_aml_checklists';
 import * as migration_20261211_221757_analytics_portal_stats from './20261211_221757_analytics_portal_stats';
 import * as migration_20261212_100316_more_portals from './20261212_100316_more_portals';
+import * as migration_20261212_101447_agent_app from './20261212_101447_agent_app';
 
 export const migrations = [
   {
@@ -94,6 +95,11 @@ export const migrations = [
   {
     up: migration_20261212_100316_more_portals.up,
     down: migration_20261212_100316_more_portals.down,
-    name: '20261212_100316_more_portals'
+    name: '20261212_100316_more_portals',
+  },
+  {
+    up: migration_20261212_101447_agent_app.up,
+    down: migration_20261212_101447_agent_app.down,
+    name: '20261212_101447_agent_app'
   },
 ];

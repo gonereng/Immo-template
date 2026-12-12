@@ -22,6 +22,7 @@ import { computeAnalytics } from '../../src/services/analytics'
 import { importStats, parseStatsCsv } from '../../src/services/portalStats'
 import { adapters } from '../../src/portals'
 import { feedEndpoint } from '../../src/endpoints/feeds'
+import { addNote, agentToday, completeTask, updateLead, updateViewing } from '../../src/services/agentApp'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -1008,5 +1009,50 @@ describe('more portals', () => {
     for (const p of [feed, idx]) await syncListingToPortal(req, { listingId: listing.id, portalId: p.id, action: 'unpublish' })
     expect(await (await get(feed.id, feed.feedToken!, 'kyero.xml')).text()).not.toContain(listing.referenceNumber!)
     expect(fs.readFileSync('./var/test-portal-exports/homegate_idx/unload.txt', 'latin1')).not.toContain(listing.referenceNumber!)
+  })
+})
+
+describe('mobile agent app', () => {
+  it('shows only my day, checks ownership and stores notes with voice recordings', async () => {
+    const asA = await createLocalReq({ user: { ...agentA, collection: 'users' } as any }, payload)
+    const asB = await createLocalReq({ user: { ...agentB, collection: 'users' } as any }, payload)
+    const ctx = { skipSync: true, skipMatching: true, skipSocial: true }
+    const listing = await payload.create({ collection: 'listings', locale: 'de', data: { ...baseListing(), title: 'App-Haus', status: 'active', agent: agentA.id } as any, context: ctx })
+    const c = (await payload.create({ collection: 'contacts', data: { firstName: 'Mia', lastName: 'App', mobile: '+49 (171) 555-0100' } })) as Contact
+    const inTwoHours = new Date(Date.now() + 2 * 3600_000)
+    const mine = await payload.create({ collection: 'viewings', data: { listing: listing.id, contact: c.id, agent: agentA.id, start: inTwoHours.toISOString(), status: 'scheduled', ignoreConflicts: true } as any })
+    await payload.create({ collection: 'viewings', data: { listing: listing.id, contact: c.id, agent: agentB.id, start: inTwoHours.toISOString(), status: 'scheduled', ignoreConflicts: true } as any })
+    await payload.create({ collection: 'viewings', data: { listing: listing.id, contact: c.id, agent: agentA.id, start: new Date(Date.now() + 10 * 86_400_000).toISOString(), status: 'scheduled', ignoreConflicts: true } as any })
+    const task = await payload.create({ collection: 'tasks', data: { title: 'App-Aufgabe', assignedTo: agentA.id, dueDate: new Date().toISOString(), status: 'open' } })
+    const lead = await payload.create({ collection: 'leads', data: { contact: c.id, listing: listing.id, assignedTo: agentA.id, status: 'new' }, context: { skipNotifications: true } })
+
+    const day = await agentToday(asA)
+    const appViewings = day.viewings.filter((v) => v.listing?.title === 'App-Haus')
+    expect(appViewings.map((v) => v.id)).toEqual([mine.id])
+    expect(appViewings[0].contact).toMatchObject({ name: 'Mia App', tel: 'tel:+491715550100' })
+    expect(appViewings[0].listing?.maps).toContain('google.com/maps')
+    expect(day.tasks.map((t) => t.id)).toContain(task.id)
+    expect(day.leads.map((l) => l.id)).toContain(lead.id)
+    expect((await agentToday(asB)).tasks.map((t) => t.id)).not.toContain(task.id)
+
+    // other agents cannot change my items
+    await expect(updateViewing(asB, mine.id, { status: 'done' })).rejects.toMatchObject({ status: 403 })
+    await expect(completeTask(asB, task.id)).rejects.toMatchObject({ status: 403 })
+    expect((await updateViewing(asA, mine.id, { status: 'done', interest: 'high' })).feedback?.interest).toBe('high')
+    expect((await completeTask(asA, task.id)).status).toBe('done')
+    expect((await updateLead(asA, lead.id, { status: 'contacted' })).status).toBe('contacted')
+
+    // notes: on a viewing (copied to the viewing notes) and a voice note on the lead
+    await addNote(asA, { viewing: mine.id, text: 'Gefällt der Garten sehr.' })
+    expect((await payload.findByID({ collection: 'viewings', id: mine.id })).notes).toContain('Gefällt der Garten sehr.')
+    const voice = await addNote(asA, { lead: lead.id, text: 'Rückruf vereinbart', kind: 'call', audio: { name: 'v.webm', mimetype: 'audio/webm', data: Buffer.from('fake-opus-data') } })
+    expect(voice.document).toBeTruthy()
+    const doc = await payload.findByID({ collection: 'documents', id: voice.document! })
+    expect(doc).toMatchObject({ type: 'voiceNote', mimeType: 'audio/webm', contact: expect.anything() })
+    const act = await payload.findByID({ collection: 'activities', id: voice.activity, depth: 0 })
+    expect(act).toMatchObject({ type: 'call', lead: lead.id, listing: listing.id, contact: c.id, attachment: voice.document })
+    await expect(addNote(asA, { lead: lead.id })).rejects.toMatchObject({ status: 400 })
+    await expect(addNote(asB, { lead: lead.id, text: 'x' })).rejects.toMatchObject({ status: 403 })
+    await expect(addNote(asA, { lead: lead.id, audio: { name: 'x.exe', mimetype: 'application/octet-stream', data: Buffer.from('x') } })).rejects.toMatchObject({ status: 400 })
   })
 })

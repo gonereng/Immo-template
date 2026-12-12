@@ -32,6 +32,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Tasks** | Follow-ups linked to leads, contacts and listings, with due date and priority; overdue tasks show on the dashboard. |
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
+| **Mobile agent app** | `/agent`, installable on the phone's home screen: today's and the week's viewings, due tasks and new leads; tap to call, e-mail or get directions; mark viewings done with the prospect's interest; notes typed, dictated or recorded as voice notes; works offline with the last data. |
 | **Analytics** | *Analytics* page in the admin: days on market, price changes, lead funnel, sources, agents, revenue and pipeline, 12-month charts; views and enquiries per channel with portal statistics imported from CSV/JSON exports or fetched daily. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
 | **Compliance** | AML (GwG) identification of buyer and seller with deal gating and 5-year retention; document checklists per listing type with weekly reminder tasks. |
@@ -408,6 +409,21 @@ The GDPR export of a contact includes their newsletter subscription (matched by 
 
 ---
 
+## Mobile agent app (PWA)
+
+Open **`/agent`** on the phone and log in with the normal account. In the browser menu choose *Add to Home Screen* (iOS Safari: share button → *Add to Home Screen*); it then starts full screen like an app.
+
+- **Viewings** for today and the next 7 days, grouped by day, in the agency time zone (`TZ_DISPLAY`). Call or e-mail the prospect, open the route in Maps, confirm, mark as done or no-show, and record the prospect's interest. Confirming or cancelling sends the usual e-mail if the viewing has it switched on.
+- **Tasks** due today or overdue: tick them off.
+- **Leads**: new leads and leads with a follow-up due today. Call, e-mail, mark as contacted.
+- **Notes**: type, **dictate** (the phone's speech recognition, where the browser offers it: Chrome on Android, Safari on iOS) or **record a voice note**. Notes go to the activity timeline of the lead, contact and listing; notes on a viewing are also added to the viewing. Recordings are stored as private documents (type *voice note*) and linked from the activity. After a call from the app, it offers to log the call.
+- **Offline**: the last state is kept on the phone. Status changes and text notes made offline are queued and sent when the connection is back; voice notes need a connection.
+- Everything is limited to the logged-in user's own viewings, tasks and leads. The data is in the page and in the phone's browser storage, so lock the phone; logging out of the admin ends the session.
+
+The app uses `GET /api/agent/today`, `POST /api/agent/viewings/:id` (`{ status?, interest?, comment? }`), `POST /api/agent/tasks/:id` (`{ done }`), `POST /api/agent/leads/:id` (`{ status?, nextFollowUp? }`) and `POST /api/agent/notes` (JSON `{ text, kind?, lead|viewing|listing|contact }`, or multipart with an `audio` file, max. 15 MB).
+
+---
+
 ## Analytics & portal statistics
 
 **Admin → Analytics** (`/admin/analytics`, also in the sidebar) shows figures for a date range (30 days, 90 days, 12 months, year to date or your own dates). Admins and assistants can filter by agent; agents only ever see their own figures.
@@ -507,12 +523,13 @@ src/
   globals/AgencySettings   Company data, URL pattern, portal IDs, automation settings
   access/roles.ts          Role-based access rules
   i18n/                    Content languages + message catalogue (e-mails, Exposé)
-  portals/                 OpenImmo builder and adapter, ImmoScout24 adapter, OAuth1
+  portals/                 OpenImmo (upload and feed), ImmoScout24, Kyero feed, Homegate IDX, FTP helper
   services/                Portal sync, matching, e-mail, notifications, Exposé PDF, GDPR, ICS
   hooks/listingSync.ts     Queues portal syncs and matching when listings change
   jobs/                    Background task definitions
   endpoints/               Public website API + staff endpoints
-  components/              Admin dashboard KPIs, listing sidebar actions
+  components/              Admin views and actions (dashboard, analytics, listing/lead/deal actions)
+  app/(agent)/agent/       Mobile agent app (PWA); public/agent/ and public/agent-sw.js hold manifest, icons, service worker
   migrations/              DB migrations for production
   seed/                    Demo data
 tests/                     Unit (OpenImmo, IS24, OAuth, matching, ICS) + integration tests
@@ -522,7 +539,7 @@ tests/                     Unit (OpenImmo, IS24, OAuth, matching, ICS) + integra
 
 ## Notes & next steps
 
-- **Check portal output with each portal before going live.** The OpenImmo output follows the 1.2.7 element order and was generated and inspected here, but not validated against the official XSD (download it from openimmo.de). The ImmoScout24 field mapping follows the public API documentation and was not run against the IS24 sandbox. Each portal's onboarding usually includes a test import.
+- **Check portal output with each portal before going live.** The OpenImmo output follows the 1.2.7 element order and was generated and inspected here, but not validated against the official XSD (download it from openimmo.de). The ImmoScout24 field mapping follows the public API documentation and was not run against the IS24 sandbox. The Kyero v3 feed and the Homegate IDX 3.01 field order were written from public descriptions and have not been checked against the official specifications. Each portal's onboarding usually includes a test import.
 - The ImmoScout24 REST mapping covers apartments, houses and plots. Send commercial objects through an OpenImmo connection (IS24 also accepts OpenImmo imports).
 - Portal credentials are stored in the database and only admins can read them. If your hosting requires it, add encryption at rest or move them to environment variables.
 - Rate limiting for public forms is in memory per process. Use Redis or your proxy's rate limiting when running several instances.

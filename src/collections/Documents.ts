@@ -28,6 +28,7 @@ export const DOCUMENT_TYPES = opts([
   ['operatingCosts', 'Nebenkostenabrechnung', 'Operating cost statement'],
   ['buildingInsurance', 'Gebäudeversicherung', 'Building insurance'],
   ['leaseAgreement', 'Bestehender Mietvertrag', 'Existing lease'],
+  ['voiceNote', 'Sprachnotiz', 'Voice note'],
   ['other', 'Sonstiges', 'Other'],
 ])
 

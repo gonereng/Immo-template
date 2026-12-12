@@ -69,3 +69,13 @@ describe('portal statistics import', () => {
     expect(parseStatsJson({ nothing: true })).toEqual([])
   })
 })
+
+describe('agent app day boundary', async () => {
+  const { startOfLocalDay } = await import('../../src/services/agentApp')
+  it('starts the day at local midnight in the agency time zone', () => {
+    // 00:30 in Berlin (winter, UTC+1) is 23:30 UTC the day before
+    expect(startOfLocalDay(new Date('2026-12-11T23:30:00Z'), 'Europe/Berlin').toISOString()).toBe('2026-12-11T23:00:00.000Z')
+    // summer time (UTC+2)
+    expect(startOfLocalDay(new Date('2026-07-01T10:15:30Z'), 'Europe/Berlin').toISOString()).toBe('2026-06-30T22:00:00.000Z')
+  })
+})
