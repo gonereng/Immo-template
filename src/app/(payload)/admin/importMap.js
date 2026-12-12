@@ -10,6 +10,8 @@ import { default as default_774594a3f1618c3bfe6f21d657c2620b } from '@/component
 import { default as default_ebf3f1adc4a1d9dd1313bb03135f4edd } from '@/components/SignatureActions'
 import { default as default_74f3131382d3eaf5f7d1e3b701b0f6b3 } from '@/components/SocialPostActions'
 import { default as default_c6188cfbc3fb135629eb71d781bee85b } from '@/components/NewsletterActions'
+import { default as default_14888f419465479894a14f4e9c094f61 } from '@/components/PortalPresetNote'
+import { default as default_4a507893de19b0b5357d8f1f1fbd8e54 } from '@/components/PortalFeedUrl'
 import { default as default_271db0bd69af16eb5e98c9258d8dc5bc } from '@/components/CalendarFeedField'
 import { default as default_19fcbc995431aaef4cf284177b88db42 } from '@/components/AnalyticsNavLink'
 import { default as default_719c11127497f1e6db4c01f7cddd710b } from '@/components/DashboardStats'
@@ -31,6 +33,8 @@ export const importMap = {
   "@/components/SignatureActions#default": default_ebf3f1adc4a1d9dd1313bb03135f4edd,
   "@/components/SocialPostActions#default": default_74f3131382d3eaf5f7d1e3b701b0f6b3,
   "@/components/NewsletterActions#default": default_c6188cfbc3fb135629eb71d781bee85b,
+  "@/components/PortalPresetNote#default": default_14888f419465479894a14f4e9c094f61,
+  "@/components/PortalFeedUrl#default": default_4a507893de19b0b5357d8f1f1fbd8e54,
   "@/components/CalendarFeedField#default": default_271db0bd69af16eb5e98c9258d8dc5bc,
   "@/components/AnalyticsNavLink#default": default_19fcbc995431aaef4cf284177b88db42,
   "@/components/DashboardStats#default": default_719c11127497f1e6db4c01f7cddd710b,

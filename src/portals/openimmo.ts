@@ -12,6 +12,8 @@ export type OpenImmoAttachment = {
   mime: string
   title?: string
   group: 'TITELBILD' | 'BILD' | 'GRUNDRISS' | 'DOKUMENTE'
+  /** true: `path` is an absolute URL the portal downloads (pull feeds), false: file inside the ZIP */
+  remote?: boolean
 }
 
 export type OpenImmoInput = {
@@ -122,9 +124,9 @@ const n = (v: number | null | undefined) => (v === null || v === undefined ? und
 const bool = (v: boolean | null | undefined) => (v ? 'true' : undefined)
 const date = (v: string | null | undefined) => (v ? v.slice(0, 10) : undefined)
 
-export function buildOpenImmoXml(input: OpenImmoInput): string {
+/** The <immobilie> element for one listing. */
+function immobilieNode(input: OpenImmoInput, ts: string): Record<string, unknown> {
   const { listing: l, agency, agent, action } = input
-  const ts = (input.timestamp ?? new Date()).toISOString().slice(0, 19)
   const features = new Set(l.features ?? [])
   const isRent = l.marketingType === 'rent'
   const energy = l.energy ?? {}
@@ -250,7 +252,7 @@ export function buildOpenImmoXml(input: OpenImmoInput): string {
           anhaenge: input.attachments?.length
             ? {
                 anhang: input.attachments.map((a) => ({
-                  '@location': 'EXTERN',
+                  '@location': a.remote ? 'REMOTE' : 'EXTERN',
                   '@gruppe': a.group,
                   anhangtitel: a.title,
                   format: a.mime,
@@ -274,11 +276,33 @@ export function buildOpenImmoXml(input: OpenImmoInput): string {
           },
         }
 
+  return immobilie
+}
+
+export function buildOpenImmoXml(input: OpenImmoInput): string {
+  const ts = (input.timestamp ?? new Date()).toISOString().slice(0, 19)
+  return document(input.agency, input.providerId, 'TEIL', ts, immobilieNode(input, ts))
+}
+
+export type OpenImmoFeedItem = Pick<OpenImmoInput, 'listing' | 'agent' | 'attachments' | 'listingUrl'>
+
+/**
+ * Full feed (umfang VOLL) with every listing currently published on the portal, for portals that
+ * fetch a URL instead of receiving uploads. Listings missing from the feed are taken offline by
+ * the portal, so no DELETE entries are needed. Pictures are REMOTE (absolute URLs).
+ */
+export function buildOpenImmoFeed(input: { agency: OpenImmoInput['agency']; providerId: string; items: OpenImmoFeedItem[]; timestamp?: Date }): string {
+  const ts = (input.timestamp ?? new Date()).toISOString().slice(0, 19)
+  const nodes = input.items.map((item) => immobilieNode({ ...item, agency: input.agency, providerId: input.providerId, action: 'CHANGE' }, ts))
+  return document(input.agency, input.providerId, 'VOLL', ts, nodes)
+}
+
+function document(agency: OpenImmoInput['agency'], providerId: string, umfang: 'TEIL' | 'VOLL', ts: string, immobilie: unknown): string {
   const doc = clean({
     openimmo: {
       uebertragung: {
         '@art': 'OFFLINE',
-        '@umfang': 'TEIL',
+        '@umfang': umfang,
         '@modus': 'CHANGE',
         '@version': '1.2.7',
         '@sendersoftware': 'immo-backend',
@@ -287,9 +311,9 @@ export function buildOpenImmoXml(input: OpenImmoInput): string {
         '@timestamp': ts,
       },
       anbieter: {
-        anbieternr: input.providerId,
+        anbieternr: providerId,
         firma: agency.name,
-        openimmo_anid: agency.openimmoAnid || input.providerId,
+        openimmo_anid: agency.openimmoAnid || providerId,
         immobilie,
       },
     },

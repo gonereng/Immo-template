@@ -21,6 +21,7 @@ import { signPublicEndpoints } from '../../src/endpoints/signs'
 import { computeAnalytics } from '../../src/services/analytics'
 import { importStats, parseStatsCsv } from '../../src/services/portalStats'
 import { adapters } from '../../src/portals'
+import { feedEndpoint } from '../../src/endpoints/feeds'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -956,5 +957,56 @@ describe('analytics & portal statistics', () => {
     // IS24 statistics API: path placeholders and tolerant JSON parsing (no request in test mode)
     const is24 = adapters.immoscout24
     expect(await is24.fetchStats!({ portal: { ...portal, is24StatsPath: '/x/{id}' }, publication: { externalId: '987654' }, testMode: true } as any, { from: today, to: today })).toEqual([])
+  })
+})
+
+describe('more portals', () => {
+  it('serves pull feeds by secret URL, writes the IDX export and applies presets', async () => {
+    const req = await createLocalReq({}, payload)
+    const ctx = { skipSync: true, skipMatching: true, skipSocial: true }
+    const feed = await payload.create({ collection: 'portals', data: { name: 'Kyero Feed', type: 'kyero', testMode: true, enabled: true } })
+    const oiFeed = await payload.create({ collection: 'portals', data: { name: 'OI Feed', type: 'openimmoFeed', testMode: true, enabled: true } })
+    const idx = await payload.create({ collection: 'portals', data: { name: 'Homegate IDX', type: 'homegateIdx', testMode: true, enabled: true, idxSenderId: 'MUSTER' } as any })
+    const preset = await payload.create({ collection: 'portals', data: { name: 'willhaben', type: 'openimmo', preset: 'willhaben', testMode: true, enabled: true } as any })
+    expect(preset.leadSource).toBe('willhaben')
+    expect(idx.leadSource).toBe('homegate')
+    expect(feed.feedToken).toMatch(/^[a-f0-9]{32}$/)
+
+    const listing = await payload.create({
+      collection: 'listings',
+      locale: 'de',
+      data: { ...baseListing(), title: 'Feed-Haus', status: 'active', publishTo: [feed.id, oiFeed.id, idx.id] } as any,
+      context: ctx,
+    })
+    for (const p of [feed, oiFeed, idx]) await syncListingToPortal(req, { listingId: listing.id, portalId: p.id, action: 'publish' })
+    const pubs = await payload.find({ collection: 'portal-publications', where: { listing: { equals: listing.id } }, depth: 0 })
+    expect(pubs.docs.map((d) => d.status)).toEqual(['published', 'published', 'published'])
+
+    const get = async (portalId: number, token: string, file: string) => {
+      const r = await createLocalReq({}, payload)
+      ;(r as any).routeParams = { portalId: String(portalId), token, file }
+      ;(r as any).headers = new Headers({ 'x-forwarded-for': '7.7.7.7' })
+      return feedEndpoint.handler(r)
+    }
+    expect((await get(feed.id, 'wrong'.padEnd(32, '0'), 'kyero.xml')).status).toBe(404)
+    expect((await get(feed.id, feed.feedToken!, 'openimmo.xml')).status).toBe(404)
+    const kyero = await get(feed.id, feed.feedToken!, 'kyero.xml')
+    expect(kyero.status).toBe(200)
+    const kxml = await kyero.text()
+    expect(kxml).toContain(`<ref>${listing.referenceNumber}</ref>`)
+    const oxml = await (await get(oiFeed.id, oiFeed.feedToken!, 'openimmo.xml')).text()
+    expect(oxml).toContain('umfang="VOLL"')
+    expect(oxml).toContain(`<objektnr_extern>${listing.referenceNumber}</objektnr_extern>`)
+
+    // IDX: full export written in test mode
+    const unload = fs.readFileSync('./var/test-portal-exports/homegate_idx/unload.txt', 'latin1')
+    expect(unload).toContain(`IDX3.01#MUSTER#`)
+    expect(unload).toContain(`#${listing.referenceNumber}#`)
+
+    // archived: drops out of the feed and the IDX export
+    await payload.update({ collection: 'listings', id: listing.id, data: { status: 'archived' }, context: ctx })
+    for (const p of [feed, idx]) await syncListingToPortal(req, { listingId: listing.id, portalId: p.id, action: 'unpublish' })
+    expect(await (await get(feed.id, feed.feedToken!, 'kyero.xml')).text()).not.toContain(listing.referenceNumber!)
+    expect(fs.readFileSync('./var/test-portal-exports/homegate_idx/unload.txt', 'latin1')).not.toContain(listing.referenceNumber!)
   })
 })

@@ -725,6 +725,10 @@ export interface Lead {
         | 'immoscout24'
         | 'immowelt'
         | 'kleinanzeigen'
+        | 'willhaben'
+        | 'homegate'
+        | 'kyero'
+        | 'idealista'
         | 'otherPortal'
         | 'phone'
         | 'email'
@@ -847,8 +851,17 @@ export interface SearchProfile {
 export interface Portal {
   id: number;
   name: string;
-  type: 'openimmo' | 'immoscout24';
-  leadSource?: ('immoscout24' | 'immowelt' | 'kleinanzeigen' | 'otherPortal') | null;
+  /**
+   * idealista and other portals with a partner API: add a connector in src/portals/ (see README).
+   */
+  type: 'openimmo' | 'immoscout24' | 'openimmoFeed' | 'kyero' | 'homegateIdx';
+  /**
+   * Sets the lead source; credentials always come from the portal.
+   */
+  preset?: ('immowelt' | 'kleinanzeigen' | 'willhaben' | 'regional') | null;
+  leadSource?:
+    | ('immoscout24' | 'immowelt' | 'kleinanzeigen' | 'willhaben' | 'homegate' | 'kyero' | 'idealista' | 'otherPortal')
+    | null;
   enabled?: boolean | null;
   /**
    * Exports are written to ./var/portal-exports instead of being uploaded.
@@ -861,9 +874,17 @@ export interface Portal {
   ftpPassword?: string | null;
   ftpDirectory?: string | null;
   /**
-   * Empty = from agency settings
+   * Empty = from agency settings. For IDX: AGENCY_ID.
    */
   providerId?: string | null;
+  /**
+   * Issued by the portal (SENDER_ID). Provider ID = AGENCY_ID.
+   */
+  idxSenderId?: string | null;
+  /**
+   * Part of the secret feed URL. Clear and save to create a new token (the old URL stops working).
+   */
+  feedToken?: string | null;
   is24Sandbox?: boolean | null;
   is24ConsumerKey?: string | null;
   is24ConsumerSecret?: string | null;
@@ -2635,6 +2656,7 @@ export interface EmailTemplatesSelect<T extends boolean = true> {
 export interface PortalsSelect<T extends boolean = true> {
   name?: T;
   type?: T;
+  preset?: T;
   leadSource?: T;
   enabled?: T;
   testMode?: T;
@@ -2645,6 +2667,8 @@ export interface PortalsSelect<T extends boolean = true> {
   ftpPassword?: T;
   ftpDirectory?: T;
   providerId?: T;
+  idxSenderId?: T;
+  feedToken?: T;
   is24Sandbox?: T;
   is24ConsumerKey?: T;
   is24ConsumerSecret?: T;

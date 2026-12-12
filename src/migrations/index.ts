@@ -13,6 +13,7 @@ import * as migration_20261211_215506_signs_references from './20261211_215506_s
 import * as migration_20261211_220130_e_signature from './20261211_220130_e_signature';
 import * as migration_20261211_220827_aml_checklists from './20261211_220827_aml_checklists';
 import * as migration_20261211_221757_analytics_portal_stats from './20261211_221757_analytics_portal_stats';
+import * as migration_20261212_100316_more_portals from './20261212_100316_more_portals';
 
 export const migrations = [
   {
@@ -88,6 +89,11 @@ export const migrations = [
   {
     up: migration_20261211_221757_analytics_portal_stats.up,
     down: migration_20261211_221757_analytics_portal_stats.down,
-    name: '20261211_221757_analytics_portal_stats'
+    name: '20261211_221757_analytics_portal_stats',
+  },
+  {
+    up: migration_20261212_100316_more_portals.up,
+    down: migration_20261212_100316_more_portals.down,
+    name: '20261212_100316_more_portals'
   },
 ];

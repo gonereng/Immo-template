@@ -27,3 +27,10 @@ export async function readMediaFile(media: Media, size?: 'large' | 'card' | 'thu
 }
 
 export const isMedia = (v: unknown): v is Media => Boolean(v && typeof v === 'object' && 'filename' in (v as object))
+
+/** Absolute public URL of a media file (or one of its sizes), for feeds that portals download. */
+export function mediaUrl(media: Media, size?: 'large' | 'card' | 'thumbnail'): string | null {
+  const url = (size ? media.sizes?.[size]?.url : undefined) || media.url
+  if (!url) return null
+  return url.startsWith('http') ? url : `${(process.env.PAYLOAD_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/$/, '')}${url}`
+}

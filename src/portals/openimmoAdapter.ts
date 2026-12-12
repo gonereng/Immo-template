@@ -1,11 +1,10 @@
-import { Client } from 'basic-ftp'
 import JSZip from 'jszip'
-import { Readable } from 'stream'
 import type { Media } from '../payload-types'
 import { isMedia, readMediaFile } from '../lib/media'
 import { listingUrl } from '../services/listingUrl'
 import { buildOpenImmoXml, type OpenImmoAttachment } from './openimmo'
 import { writeTestExport } from './exportDir'
+import { ftpUpload } from './ftp'
 import type { PortalAdapter, SyncContext, SyncResult } from './types'
 
 const MAX_IMAGES = Number(process.env.OPENIMMO_MAX_IMAGES || 30)
@@ -49,27 +48,6 @@ async function buildPackage(ctx: SyncContext, action: 'CHANGE' | 'DELETE') {
   return { buffer, filename, xml, imageCount: attachments.length }
 }
 
-async function upload(ctx: SyncContext, filename: string, buffer: Buffer) {
-  const p = ctx.portal
-  if (!p.ftpHost || !p.ftpUser) throw new Error('OpenImmo: FTP host/user not configured for this portal')
-  const client = new Client(30_000)
-  try {
-    await client.access({
-      host: p.ftpHost,
-      port: p.ftpPort ?? 21,
-      user: p.ftpUser,
-      password: p.ftpPassword ?? '',
-      secure: Boolean(p.ftpSecure),
-    })
-    if (p.ftpDirectory && p.ftpDirectory !== '/') await client.ensureDir(p.ftpDirectory)
-    // upload under a temp name and rename, so the portal never imports a half-written file
-    await client.uploadFrom(Readable.from(buffer), `${filename}.part`)
-    await client.rename(`${filename}.part`, filename)
-  } finally {
-    client.close()
-  }
-}
-
 async function run(ctx: SyncContext, action: 'CHANGE' | 'DELETE'): Promise<SyncResult> {
   const pkg = await buildPackage(ctx, action)
   if (ctx.testMode) {
@@ -77,7 +55,7 @@ async function run(ctx: SyncContext, action: 'CHANGE' | 'DELETE'): Promise<SyncR
     await writeTestExport(ctx.portal.name, pkg.filename.replace(/\.zip$/, '.xml'), pkg.xml)
     return { externalId: ctx.listing.referenceNumber, details: { testMode: true, file, images: pkg.imageCount } }
   }
-  await upload(ctx, pkg.filename, pkg.buffer)
+  await ftpUpload(ctx.portal, [{ path: pkg.filename, data: pkg.buffer }], 'OpenImmo')
   return { externalId: ctx.listing.referenceNumber, details: { uploaded: pkg.filename, images: pkg.imageCount } }
 }
 

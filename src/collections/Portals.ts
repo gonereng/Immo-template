@@ -1,6 +1,7 @@
 import type { CollectionConfig, Field } from 'payload'
 import { admins, adminField, isStaff } from '../access/roles'
 import { L, opts } from '../i18n/config'
+import { OPENIMMO_PRESETS } from '../portals/presets'
 
 const secret = (name: string, de: string, en: string, condition: (d: any) => boolean): Field => ({
   name,
@@ -13,6 +14,10 @@ const secret = (name: string, de: string, en: string, condition: (d: any) => boo
 
 const isOpenImmo = (d: any) => d?.type === 'openimmo'
 const isIs24 = (d: any) => d?.type === 'immoscout24'
+const isHomegate = (d: any) => d?.type === 'homegateIdx'
+const isFeed = (d: any) => d?.type === 'openimmoFeed' || d?.type === 'kyero'
+const usesFtp = (d: any) => isOpenImmo(d) || isHomegate(d)
+
 
 /**
  * A portal connection. One record per target:
@@ -34,6 +39,17 @@ export const Portals: CollectionConfig = {
     update: admins,
     delete: admins,
   },
+  hooks: {
+    beforeChange: [
+      ({ data }) => {
+        const preset = data?.type === 'openimmo' && data.preset ? OPENIMMO_PRESETS[data.preset] : null
+        if (preset && !data.leadSource) data.leadSource = preset.leadSource
+        if (data?.type === 'homegateIdx' && !data.leadSource) data.leadSource = 'homegate'
+        if (data?.type === 'kyero' && !data.leadSource) data.leadSource = 'kyero'
+        return data
+      },
+    ],
+  },
   fields: [
     { name: 'name', type: 'text', required: true, label: L('Name', 'Name') },
     {
@@ -44,8 +60,30 @@ export const Portals: CollectionConfig = {
       options: opts([
         ['openimmo', 'OpenImmo (XML/FTP)', 'OpenImmo (XML/FTP)'],
         ['immoscout24', 'ImmoScout24 REST-API', 'ImmoScout24 REST API'],
+        ['openimmoFeed', 'OpenImmo-Feed (Portal ruft URL ab)', 'OpenImmo feed (portal fetches a URL)'],
+        ['kyero', 'Kyero XML-Feed (v3)', 'Kyero XML feed (v3)'],
+        ['homegateIdx', 'Homegate / IDX 3.01 (FTP)', 'Homegate / IDX 3.01 (FTP)'],
+      ]),
+      admin: {
+        description: L(
+          'idealista und andere Portale mit Partner-API: eigenen Connector in src/portals/ ergänzen (siehe README).',
+          'idealista and other portals with a partner API: add a connector in src/portals/ (see README).',
+        ),
+      },
+    },
+    {
+      name: 'preset',
+      type: 'select',
+      label: L('Portal-Vorlage', 'Portal preset'),
+      admin: { condition: isOpenImmo, description: L('Setzt die Lead-Quelle; Zugangsdaten kommen immer vom Portal.', 'Sets the lead source; credentials always come from the portal.') },
+      options: opts([
+        ['immowelt', 'Immowelt', 'Immowelt'],
+        ['kleinanzeigen', 'Kleinanzeigen', 'Kleinanzeigen'],
+        ['willhaben', 'willhaben (AT)', 'willhaben (AT)'],
+        ['regional', 'Regionales Portal', 'Regional portal'],
       ]),
     },
+    { name: 'presetNote', type: 'ui', admin: { condition: isOpenImmo, components: { Field: '@/components/PortalPresetNote' } } },
     {
       name: 'leadSource',
       type: 'select',
@@ -54,6 +92,10 @@ export const Portals: CollectionConfig = {
         ['immoscout24', 'ImmoScout24', 'ImmoScout24'],
         ['immowelt', 'Immowelt', 'Immowelt'],
         ['kleinanzeigen', 'Kleinanzeigen', 'Kleinanzeigen'],
+        ['willhaben', 'willhaben', 'willhaben'],
+        ['homegate', 'Homegate', 'Homegate'],
+        ['kyero', 'Kyero', 'Kyero'],
+        ['idealista', 'idealista', 'idealista'],
         ['otherPortal', 'Anderes Portal', 'Other portal'],
       ]),
     },
@@ -78,8 +120,8 @@ export const Portals: CollectionConfig = {
     // --- OpenImmo ---
     {
       type: 'collapsible',
-      label: 'OpenImmo',
-      admin: { condition: isOpenImmo },
+      label: L('FTP-Zugang', 'FTP access'),
+      admin: { condition: usesFtp },
       fields: [
         {
           type: 'row',
@@ -93,17 +135,45 @@ export const Portals: CollectionConfig = {
           type: 'row',
           fields: [
             { name: 'ftpUser', type: 'text', label: L('FTP-Benutzer', 'FTP user'), access: { read: adminField } },
-            secret('ftpPassword', 'FTP-Passwort', 'FTP password', isOpenImmo),
+            secret('ftpPassword', 'FTP-Passwort', 'FTP password', usesFtp),
             { name: 'ftpDirectory', type: 'text', defaultValue: '/', label: L('Zielverzeichnis', 'Remote directory'), access: { read: adminField } },
           ],
         },
-        {
-          name: 'providerId',
-          type: 'text',
-          label: L('Anbieternummer beim Portal', 'Provider ID at portal'),
-          admin: { description: L('Leer = aus Agentur-Einstellungen', 'Empty = from agency settings') },
-        },
       ],
+    },
+    {
+      name: 'providerId',
+      type: 'text',
+      label: L('Anbieternummer beim Portal', 'Provider ID at portal'),
+      admin: {
+        condition: (d: any) => usesFtp(d) || d?.type === 'openimmoFeed',
+        description: L('Leer = aus Agentur-Einstellungen. Bei IDX: AGENCY_ID.', 'Empty = from agency settings. For IDX: AGENCY_ID.'),
+      },
+    },
+    {
+      name: 'idxSenderId',
+      type: 'text',
+      label: L('IDX Sender-ID', 'IDX sender ID'),
+      admin: { condition: isHomegate, description: L('Vom Portal vergeben (SENDER_ID). Anbieternummer = AGENCY_ID.', 'Issued by the portal (SENDER_ID). Provider ID = AGENCY_ID.') },
+    },
+    {
+      name: 'feedToken',
+      type: 'text',
+      label: L('Feed-Token', 'Feed token'),
+      access: { read: adminField },
+      admin: {
+        condition: isFeed,
+        description: L(
+          'Teil der geheimen Feed-URL. Leeren und speichern erzeugt ein neues Token (alte URL wird ungültig).',
+          'Part of the secret feed URL. Clear and save to create a new token (the old URL stops working).',
+        ),
+      },
+      hooks: { beforeChange: [({ value }) => value || crypto.randomUUID().replace(/-/g, '')] },
+    },
+    {
+      name: 'feedUrlInfo',
+      type: 'ui',
+      admin: { condition: isFeed, components: { Field: '@/components/PortalFeedUrl' } },
     },
     // --- ImmoScout24 ---
     {

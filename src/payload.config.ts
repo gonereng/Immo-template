@@ -37,6 +37,7 @@ import { Tasks } from './collections/Tasks'
 import { Users } from './collections/Users'
 import { Viewings } from './collections/Viewings'
 import { publicEndpoints } from './endpoints/public'
+import { feedEndpoint } from './endpoints/feeds'
 import { rootStaffEndpoints } from './endpoints/staff'
 import { calendarEndpoints } from './endpoints/calendar'
 import { bookingPublicEndpoints } from './endpoints/booking'
@@ -117,7 +118,7 @@ export default buildConfig({
     Users,
   ],
   globals: [AgencySettings],
-  endpoints: [...publicEndpoints, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...signPublicEndpoints, ...signaturePublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
+  endpoints: [...publicEndpoints, feedEndpoint, ...bookingPublicEndpoints, ...applicationPublicEndpoints, ...newsletterPublicEndpoints, ...signPublicEndpoints, ...signaturePublicEndpoints, ...rootStaffEndpoints, ...calendarEndpoints],
   cors: [serverURL, ...frontendOrigins],
   csrf: [serverURL, ...frontendOrigins],
   editor: lexicalEditor(),
