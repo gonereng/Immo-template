@@ -760,6 +760,13 @@ export interface Lead {
   assignedTo?: (number | null) | User;
   nextFollowUp?: string | null;
   statusChangedAt?: string | null;
+  aiSummary?: {
+    text?: string | null;
+    nextSteps?: string | null;
+    temperature?: ('hot' | 'warm' | 'cold') | null;
+    generatedAt?: string | null;
+    provider?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -2037,6 +2044,15 @@ export interface LeadsSelect<T extends boolean = true> {
   assignedTo?: T;
   nextFollowUp?: T;
   statusChangedAt?: T;
+  aiSummary?:
+    | T
+    | {
+        text?: T;
+        nextSteps?: T;
+        temperature?: T;
+        generatedAt?: T;
+        provider?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2935,6 +2951,10 @@ export interface AgencySetting {
    */
   checklistReminders?: boolean | null;
   /**
+   * Off: names, e-mail addresses and phone numbers are replaced by placeholders before anything is sent to the AI (Anthropic). On: only with a data processing agreement (DPA) and a note in the privacy policy.
+   */
+  aiPersonalData?: boolean | null;
+  /**
    * RE → RE-2027-0001
    */
   invoicePrefix?: string | null;
@@ -3011,6 +3031,7 @@ export interface AgencySettingsSelect<T extends boolean = true> {
   defaultBuyerCommission?: T;
   amlEnforce?: T;
   checklistReminders?: T;
+  aiPersonalData?: T;
   invoicePrefix?: T;
   paymentTermDays?: T;
   taxNumber?: T;

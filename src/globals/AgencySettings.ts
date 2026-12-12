@@ -94,6 +94,18 @@ export const AgencySettings: GlobalConfig = {
               label: L('Erinnerungsaufgaben für fehlende Unterlagen', 'Reminder tasks for missing documents'),
               admin: { description: L('Wöchentlich (Montag) je Objekt eine Aufgabe für den Betreuer.', 'Weekly (Monday), one task per listing for its agent.') },
             },
+            {
+              name: 'aiPersonalData',
+              type: 'checkbox',
+              defaultValue: false,
+              label: L('KI darf personenbezogene Daten sehen', 'AI may see personal data'),
+              admin: {
+                description: L(
+                  'Aus: Namen, E-Mail-Adressen und Telefonnummern werden vor dem Senden an die KI (Anthropic) durch Platzhalter ersetzt. Ein: nur mit Auftragsverarbeitungsvertrag (AVV) und Hinweis in der Datenschutzerklärung.',
+                  'Off: names, e-mail addresses and phone numbers are replaced by placeholders before anything is sent to the AI (Anthropic). On: only with a data processing agreement (DPA) and a note in the privacy policy.',
+                ),
+              },
+            },
           ],
         },
         {

@@ -15,6 +15,7 @@ export default function ComposeEmail() {
   const [attachExpose, setAttachExpose] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [instructions, setInstructions] = useState('')
   const ref = collectionSlug === 'leads' ? { lead: id } : { contact: id }
 
   useEffect(() => {
@@ -43,6 +44,24 @@ export default function ComposeEmail() {
     setBody(d.body)
     setAttachExpose(Boolean(d.attachExpose))
     setTo(d.to)
+  }
+
+  const suggest = async () => {
+    if ((subject.trim() || body.trim()) && !window.confirm('Aktuellen Text ersetzen? / Replace the current text?')) return
+    setBusy(true)
+    setMsg('✨ …')
+    const res = await fetch(`/api/leads/${id}/ai-reply`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instructions: instructions.trim() || undefined }),
+    })
+    const d = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) return setMsg(`Fehler / error: ${d.error ?? res.status}`)
+    setSubject(d.subject)
+    setBody(d.body)
+    setMsg(`✨ KI-Entwurf (${String(d.locale).toUpperCase()}) – bitte prüfen / AI draft – please check${d.provider === 'stub' ? ' · Testmodus / test mode' : ''}`)
   }
 
   const send = async () => {
@@ -82,6 +101,14 @@ export default function ComposeEmail() {
               </option>
             ))}
           </select>
+          {collectionSlug === 'leads' && (
+            <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+              <input style={{ ...field, marginBottom: 0, flex: 1 }} placeholder="KI-Hinweis, optional / AI hint, optional (z. B. Besichtigung Do. 17 Uhr anbieten)" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+              <button type="button" style={{ ...btn, whiteSpace: 'nowrap' }} onClick={suggest} disabled={busy}>
+                ✨ KI-Vorschlag / AI draft
+              </button>
+            </div>
+          )}
           {to && <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 6 }}>An / to: {to}</div>}
           <input style={field} placeholder="Betreff / subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
           <textarea style={{ ...field, minHeight: 200 }} placeholder="Text ({{greeting}}, {{listing.url}} …)" value={body} onChange={(e) => setBody(e.target.value)} />

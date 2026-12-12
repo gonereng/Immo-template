@@ -10,6 +10,7 @@ import { CONDITIONS, ENERGY_SOURCES, FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, 
 import { generateSlotsEndpoint } from '../endpoints/booking'
 import { applicantsEndpoint, decideApplicantsEndpoint } from '../endpoints/applications'
 import { createSocialPostEndpoint } from '../endpoints/social'
+import { listingAiApplyEndpoint, listingAiTextEndpoint } from '../endpoints/aiAssist'
 import { exposeEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, syncNowEndpoint, translateListingEndpoint } from '../endpoints/staff'
 
 export { FEATURES, PROPERTY_TYPES, PUBLIC_STATUSES, RESIDENTIAL_TYPES, SUBTYPES }
@@ -30,7 +31,7 @@ export const Listings: CollectionConfig = {
     group: L('Immobilien', 'Real estate'),
   },
   versions: { maxPerDoc: 30 },
-  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint, listingSignatureEndpoint, listingChecklistEndpoint],
+  endpoints: [generateSlotsEndpoint, exposeEndpoint, syncNowEndpoint, translateListingEndpoint, ownerReportEndpoint, sendOwnerReportEndpoint, applicantsEndpoint, decideApplicantsEndpoint, createSocialPostEndpoint, listingQrEndpoint, listingSignEndpoint, listingSignatureEndpoint, listingChecklistEndpoint, listingAiTextEndpoint, listingAiApplyEndpoint],
   access: {
     // Public (Astro site / anyone): only active & reserved listings. Staff: everything.
     read: ({ req }) => {
@@ -115,6 +116,7 @@ export const Listings: CollectionConfig = {
         {
           label: L('Allgemein', 'General'),
           fields: [
+            { name: 'aiText', type: 'ui', admin: { components: { Field: '@/components/ListingAiText' } } },
             { name: 'title', type: 'text', required: true, localized: true, label: L('Titel', 'Title'), maxLength: 120 },
             {
               type: 'row',

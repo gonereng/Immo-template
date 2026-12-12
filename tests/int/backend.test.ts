@@ -23,6 +23,7 @@ import { importStats, parseStatsCsv } from '../../src/services/portalStats'
 import { adapters } from '../../src/portals'
 import { feedEndpoint } from '../../src/endpoints/feeds'
 import { addNote, agentToday, completeTask, updateLead, updateViewing } from '../../src/services/agentApp'
+import { applyListingTexts, suggestLeadReply, suggestListingTexts, summarizeLead } from '../../src/services/aiAssist'
 import { addApplicationDocument, decideApplicants, inviteApplicant, purgeApplications, rankApplicants, submitApplication } from '../../src/services/applications'
 
 let payload: Payload
@@ -1054,5 +1055,56 @@ describe('mobile agent app', () => {
     await expect(addNote(asA, { lead: lead.id })).rejects.toMatchObject({ status: 400 })
     await expect(addNote(asB, { lead: lead.id, text: 'x' })).rejects.toMatchObject({ status: 403 })
     await expect(addNote(asA, { lead: lead.id, audio: { name: 'x.exe', mimetype: 'application/octet-stream', data: Buffer.from('x') } })).rejects.toMatchObject({ status: 400 })
+  })
+})
+
+describe('AI help (test mode)', () => {
+  it('drafts listing texts, reply e-mails and lead summaries, and keeps agents to their own records', async () => {
+    const prev = process.env.AI_PROVIDER
+    process.env.AI_PROVIDER = 'off'
+    try {
+      const asA = await createLocalReq({ user: { ...agentA, collection: 'users' } as any }, payload)
+      const asB = await createLocalReq({ user: { ...agentB, collection: 'users' } as any }, payload)
+      const ctx = { skipSync: true, skipMatching: true, skipSocial: true }
+      const listing = await payload.create({ collection: 'listings', locale: 'de', data: { ...baseListing(), title: 'KI-Haus', status: 'active', agent: agentA.id } as any, context: ctx })
+
+      const texts = await suggestListingTexts(asA, listing.id, { locale: 'en', tone: 'factual', notes: 'New kitchen 2024' })
+      expect(texts.provider).toBe('stub')
+      expect(texts.locale).toBe('en')
+      expect(texts.texts.title).toContain('Berlin')
+      expect(texts.texts.description).toContain('New kitchen 2024')
+
+      // apply in English only; German texts stay
+      expect(await applyListingTexts(asA, listing.id, 'en', { title: 'Bright flat in Berlin', description: 'English text', locationDescription: '  ' })).toEqual(['title', 'description'])
+      const en = await payload.findByID({ collection: 'listings', id: listing.id, locale: 'en', fallbackLocale: false as any })
+      const de = await payload.findByID({ collection: 'listings', id: listing.id, locale: 'de' })
+      expect(en).toMatchObject({ title: 'Bright flat in Berlin', description: 'English text' })
+      expect(de.title).toBe('KI-Haus')
+      const anon = await createLocalReq({}, payload)
+      await expect(applyListingTexts(anon, listing.id, 'en', { title: 'Hijack' })).rejects.toMatchObject({ status: 403 })
+
+      const c = (await payload.create({ collection: 'contacts', data: { salutation: 'ms', firstName: 'Ida', lastName: 'Klug', email: 'ida@example.org', preferredLanguage: 'de' } as any })) as Contact
+      const lead = await payload.create({ collection: 'leads', data: { contact: c.id, listing: listing.id, assignedTo: agentA.id, status: 'contacted', message: 'Ist die Wohnung noch frei?' }, context: { skipNotifications: true } })
+
+      const reply = await suggestLeadReply(asA, lead.id, { instructions: 'Termin anbieten' })
+      expect(reply).toMatchObject({ provider: 'stub', locale: 'de' })
+      expect(reply.subject).toContain('KI-Haus')
+      expect(reply.body).not.toContain('{{')
+      expect(reply.body).toContain('Klug') // greeting filled in locally
+      await expect(suggestLeadReply(asB, lead.id)).rejects.toMatchObject({ status: 404 })
+
+      const summary = await summarizeLead(asA, lead.id)
+      expect(summary).toMatchObject({ provider: 'stub', temperature: 'warm' })
+      expect(summary.nextSteps.length).toBeGreaterThan(0)
+      const stored = await payload.findByID({ collection: 'leads', id: lead.id, depth: 0 })
+      expect(stored.aiSummary).toMatchObject({ text: summary.summary, temperature: 'warm', provider: 'stub' })
+      await expect(summarizeLead(asB, lead.id)).rejects.toMatchObject({ status: 404 })
+      // the summary cannot be written through the API
+      await payload.update({ collection: 'leads', id: lead.id, data: { aiSummary: { text: 'manipuliert' } } as any, overrideAccess: false, user: agentA, context: { skipNotifications: true } })
+      expect((await payload.findByID({ collection: 'leads', id: lead.id, depth: 0 })).aiSummary?.text).toBe(summary.summary)
+    } finally {
+      if (prev === undefined) delete process.env.AI_PROVIDER
+      else process.env.AI_PROVIDER = prev
+    }
   })
 })

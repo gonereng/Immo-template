@@ -33,6 +33,7 @@ It is the admin panel and API for your properties, enquiries and portal publishi
 | **Exposé PDF** | A property brochure per listing and language: cover photo, key facts, descriptions, energy certificate, agent contact, photo gallery, disclaimer. |
 | **Dashboard** | Key figures on the admin start page (agents see their own numbers): active and reserved listings, new and open leads, win rate, upcoming viewings, overdue tasks, portal errors. |
 | **Mobile agent app** | `/agent`, installable on the phone's home screen: today's and the week's viewings, due tasks and new leads; tap to call, e-mail or get directions; mark viewings done with the prospect's interest; notes typed, dictated or recorded as voice notes; works offline with the last data. |
+| **AI help** | Claude writes listing titles and descriptions from the listing data and photos (tone and language selectable), drafts reply e-mails to leads in the prospect's language, and summarises a lead's history with next steps and a hot/warm/cold rating. Every draft is checked by the agent before it is used; names, e-mail addresses and phone numbers are removed before sending unless the agency allows it. Without an AI key it runs in test mode. |
 | **Analytics** | *Analytics* page in the admin: days on market, price changes, lead funnel, sources, agents, revenue and pipeline, 12-month charts; views and enquiries per channel with portal statistics imported from CSV/JSON exports or fetched daily. |
 | **GDPR** | Consent wording and date stored per contact, data export (Art. 15/20), anonymisation (Art. 17), and a monthly retention job that anonymises inactive prospects after a configurable number of months. |
 | **Compliance** | AML (GwG) identification of buyer and seller with deal gating and 5-year retention; document checklists per listing type with weekly reminder tasks. |
@@ -424,6 +425,22 @@ The app uses `GET /api/agent/today`, `POST /api/agent/viewings/:id` (`{ status?,
 
 ---
 
+## AI help
+
+Three helpers use Claude (`ANTHROPIC_API_KEY`, model `AI_MODEL`, default `claude-opus-5-5`). Nothing is saved or sent without the agent's click.
+
+- **Listing texts.** *✨ Write with AI* on the listing's *General* tab drafts title, short description, description, features and location text from the **saved** listing data, in the chosen language and tone (*factual*, *warm*, *premium*). Photos are included if *use photos* is ticked (the first six, as small previews). Add anything the data does not contain as notes: the instructions tell Claude not to invent views, renovations, distances or transport links, to leave out the street unless the full address is released, and to avoid discriminating wording. Edit the drafts, tick the fields you want and click *Use selected*: in the language you are editing they go into the form (then save); in another language they are saved directly.
+- **Reply e-mails.** In *Write e-mail* on a lead, *✨ AI draft* writes a reply in the contact's language from the enquiry, the last e-mails, the timeline, viewings and the listing facts. An optional hint steers it ("offer a viewing on Thursday 5 pm"). The greeting and listing link are filled in locally and your signature is added on sending, as with templates.
+- **Lead summary.** The *AI summary* box in the lead sidebar summarises the history in your admin language, suggests up to three next steps and rates the lead *hot*, *warm* or *cold*. It is stored on the lead (read-only) and refreshed on demand.
+
+**Data protection.** By default the contact's name, e-mail addresses and phone numbers are replaced with placeholders (`[Name]`, `[E-Mail]`, `[Telefon]`) before anything goes to Anthropic. Switch on *Settings → Compliance → AI may see personal data* only if you have a data processing agreement with Anthropic and mention it in your privacy policy. Listing data and photos are always sent; don't use the photo option for pictures that show people or personal documents.
+
+**Test mode.** Without `ANTHROPIC_API_KEY` (or with `AI_PROVIDER=off`) the helpers answer with simple templates marked `[KI-Test]` / `[AI test]`, so the screens can be tried out. With a key, `AI_FALLBACKS` (on by default) lets the API retry a declined request on a fallback model; set `AI_FALLBACKS=false` to turn that off. Each user can make 30 AI requests per 10 minutes.
+
+API: `POST /api/listings/:id/ai-text` (`{ locale?, tone?, notes?, usePhotos? }` → drafts), `POST /api/listings/:id/ai-text/apply` (`{ locale, texts: { title?, shortDescription?, description?, featuresDescription?, locationDescription? } }`), `POST /api/leads/:id/ai-reply` (`{ instructions? }` → `{ subject, body, locale }`), `POST /api/leads/:id/ai-summary`.
+
+---
+
 ## Analytics & portal statistics
 
 **Admin → Analytics** (`/admin/analytics`, also in the sidebar) shows figures for a date range (30 days, 90 days, 12 months, year to date or your own dates). Admins and assistants can filter by agent; agents only ever see their own figures.
@@ -524,7 +541,7 @@ src/
   access/roles.ts          Role-based access rules
   i18n/                    Content languages + message catalogue (e-mails, Exposé)
   portals/                 OpenImmo (upload and feed), ImmoScout24, Kyero feed, Homegate IDX, FTP helper
-  services/                Portal sync, matching, e-mail, notifications, Exposé PDF, GDPR, ICS
+  services/                Portal sync, matching, e-mail, notifications, Exposé PDF, GDPR, ICS, AI help
   hooks/listingSync.ts     Queues portal syncs and matching when listings change
   jobs/                    Background task definitions
   endpoints/               Public website API + staff endpoints
@@ -542,4 +559,5 @@ tests/                     Unit (OpenImmo, IS24, OAuth, matching, ICS) + integra
 - **Check portal output with each portal before going live.** The OpenImmo output follows the 1.2.7 element order and was generated and inspected here, but not validated against the official XSD (download it from openimmo.de). The ImmoScout24 field mapping follows the public API documentation and was not run against the IS24 sandbox. The Kyero v3 feed and the Homegate IDX 3.01 field order were written from public descriptions and have not been checked against the official specifications. Each portal's onboarding usually includes a test import.
 - The ImmoScout24 REST mapping covers apartments, houses and plots. Send commercial objects through an OpenImmo connection (IS24 also accepts OpenImmo imports).
 - Portal credentials are stored in the database and only admins can read them. If your hosting requires it, add encryption at rest or move them to environment variables.
+- AI drafts are suggestions: check facts and wording before publishing or sending. The prompts are in `src/services/aiAssist.ts`.
 - Rate limiting for public forms is in memory per process. Use Redis or your proxy's rate limiting when running several instances.

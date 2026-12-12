@@ -5,6 +5,7 @@ import { relId } from '../lib/http'
 import { inviteApplicationEndpoint } from '../endpoints/applications'
 import { createDealFromLeadEndpoint } from '../endpoints/deals'
 import { leadSignatureEndpoint } from '../endpoints/signatures'
+import { leadAiReplyEndpoint, leadAiSummaryEndpoint } from '../endpoints/aiAssist'
 import { logActivity } from '../services/activity'
 import { notifyNewLead, sendLeadAcknowledgement } from '../services/notifications'
 
@@ -44,7 +45,7 @@ export const Leads: CollectionConfig = {
     defaultColumns: ['subject', 'contact', 'listing', 'status', 'source', 'assignedTo', 'createdAt'],
     group: L('CRM', 'CRM'),
   },
-  endpoints: [inviteApplicationEndpoint, createDealFromLeadEndpoint, leadSignatureEndpoint],
+  endpoints: [inviteApplicationEndpoint, createDealFromLeadEndpoint, leadSignatureEndpoint, leadAiReplyEndpoint, leadAiSummaryEndpoint],
   access: {
     read: assignedOrUnassigned(),
     create: staff,
@@ -177,6 +178,11 @@ export const Leads: CollectionConfig = {
       admin: { position: 'sidebar', components: { Field: '@/components/LeadActions' } },
     },
     {
+      name: 'aiSummaryView',
+      type: 'ui',
+      admin: { position: 'sidebar', components: { Field: '@/components/LeadAiSummary' } },
+    },
+    {
       name: 'messages',
       type: 'join',
       collection: 'messages',
@@ -212,5 +218,20 @@ export const Leads: CollectionConfig = {
       admin: { position: 'sidebar', date: { pickerAppearance: 'dayAndTime' } },
     },
     { name: 'statusChangedAt', type: 'date', admin: { position: 'sidebar', readOnly: true }, label: L('Status geändert', 'Status changed') },
+    {
+      // written by "AI summary" (services/aiAssist.ts), shown in LeadActions
+      name: 'aiSummary',
+      type: 'group',
+      label: L('KI-Zusammenfassung', 'AI summary'),
+      admin: { hidden: true },
+      access: { create: () => false, update: () => false },
+      fields: [
+        { name: 'text', type: 'textarea' },
+        { name: 'nextSteps', type: 'textarea' },
+        { name: 'temperature', type: 'select', options: ['hot', 'warm', 'cold'] },
+        { name: 'generatedAt', type: 'date' },
+        { name: 'provider', type: 'text' },
+      ],
+    },
   ],
 }
